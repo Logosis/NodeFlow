@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <title>NodeFlow · 实验记录</title>
+  <link rel="icon" href="./mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header id="topbar"></header>
+  <main id="workspace">
+    <section id="stage" aria-label="研究项目">
+      <div id="canvas" tabindex="0" aria-label="科研树，可拖动空白处或使用方向键平移"></div>
+      <div id="tools"></div>
+      <div id="navigator"></div>
+    </section>
+    <aside id="inspector" aria-label="节点详情"></aside>
+  </main>
+  <dialog id="dialog" aria-labelledby="dialogTitle"></dialog>
+  <div id="pop"></div>
+  <div id="notice" role="status" aria-live="polite"></div>
+</body>
+</html>
