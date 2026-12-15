@@ -1,4 +1,4 @@
-import { escape as e, icon, materialIcons, notes, statuses, kinds, localInput, button, tool, stamp, badge } from './ui.js'
+import { escape as e, icon, materialIcons, notes, statuses, outcomes, kinds, localInput, button, tool, stamp, badge } from './ui.js'
 
 export function field(name,label,value='',placeholder='',opts='') {
   return `<label><span>${label}</span><input name="${name}" value="${e(value)}" placeholder="${e(placeholder)}" ${opts}></label>`
@@ -23,9 +23,9 @@ export function projectFields(project) {
   return title+
     area('question','核心研究问题',project.question,'这项研究希望解决什么问题？',3)+
     `<details><summary>分支评审设置</summary><div class="fields">
-    ${tick('human','需要我批准',project.review?.human!==false)}
+    ${tick('human','需要我批准',!!project.review?.human)}
     ${field('agents','额外需要的 Agent 评审数',project.review?.agents??0,'','type="number" min="0" max="99" required')}
-    <p class="tip">每次分叉至少需一人或一个 Agent 同意。可手动登记 Agent 意见，所有正式评审都同意后才能推进。设置变更仅用于新提案。</p>
+    <p class="tip">两项均关闭时，你和 Agent 可直接新建子节点。开启后，新分支会先进入「待评审」，所有正式评审同意后才创建正式节点。设置变更仅用于新提案。</p>
     </div></details>`
 }
 
@@ -43,7 +43,8 @@ export function newNode(initial={}) {
     area('goal','实验背景（可选）',initial.goal)
 }
 export function newBranch(project,parent,initial={}) {
-  const policy=project.review
+  const policy=project.review||{human:false,agents:0}
+  const needsReview=!!(policy.human||policy.agents>0)
   return newNode(initial)+
     `<details><summary>源自 ${e(parent)} · 分支设置</summary><div class="fields">`+
     dropdown('parent','父节点',project.nodes.map(n=>[n.id,n.id+' · '+n.title]),parent)+
@@ -51,15 +52,18 @@ export function newBranch(project,parent,initial={}) {
       dropdown('status','初始状态',statuses,initial.status||'待开始'))+
     area('reason','分支依据',initial.reason,'为什么要沿这个方向继续？')+
     tick('main','设为当前主线',initial.main??true)+'</div></details>'+
-    `<div class="approval">${policy.human?tick('approve','我已评审，同意推进'):''}
+    (needsReview
+      ? `<div class="approval">${policy.human?tick('approve','我已评审，同意推进'):''}
       <p class="tip">${policy.agents?'还需 '+policy.agents+' 名 Agent 同意，提交后可登记评审意见。':'未批准时只保存提案，不创建正式节点。'}</p></div>`
+      : `<div class="approval"><p class="tip">当前项目允许直接新建子节点，无需分支评审。可在项目设置中开启评审。</p></div>`)
 }
 
 export function editFields(n) {
   return titleField('节点名称',n.title)+
     paired(dropdown('kind','研究类型',Object.keys(kinds),n.kind||'探索'),
       dropdown('status','节点状态',statuses,n.status))+
-    dropdown('repeat','重复研究',['禁止重复','允许并行','允许复现','重复前需批准'],n.repeat)
+    paired(dropdown('outcome','结论结果',outcomes,n.outcome||''),
+      dropdown('repeat','重复研究',['禁止重复','允许并行','允许复现','重复前需批准'],n.repeat))
 }
 export function eventFields(row) {
   const types=Object.keys(notes)

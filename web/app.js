@@ -1,5 +1,5 @@
 import { $, icon, escape as e, button, tool, attrs, badge, notes, kinds, symbol, mainPath,
-  uid, now, sequence, day, clock, statuses, localInput } from './ui.js'
+  uid, now, sequence, day, clock, statuses, localInput, isImageAttachment } from './ui.js'
 import { drawTree, clearTree, scale, fit, actual, focus } from './tree.js'
 import { library, projectLabel } from './library.js'
 import { appendComment, verificationFields, newRunId } from './feedback.js'
@@ -97,7 +97,7 @@ function render() {
   document.body.classList.toggle('blank',!n)
   document.body.classList.toggle('reading',!!n&&reading)
   $('#topbar').innerHTML=`${tool('show-library','Folder','项目列表')}
-    <button class="brand" data-action="home"><img src="./mark.svg" width="31" height="31" alt="">NodeFlow</button>
+    <button class="brand" data-action="home"><img src="./mark.svg" width="22" height="22" alt="">NodeFlow</button>
     ${p?`<span class="divider"></span>
     <button class="project-select" data-action="return-tree" aria-label="查看探索树">
       ${icon('Network',17)}<span>${e(p.title)}</span>
@@ -117,8 +117,10 @@ function render() {
     clearTree()
     $('#inspector').innerHTML=''
     $('#canvas').innerHTML=p?`<div class="empty-project">
-       ${symbol(kinds.探索,26)}<h1>还没有节点</h1>
-       ${button('create-root','Plus','新建节点','btn primary')}</div>`:
+       <h1>还没有节点</h1>
+       <p class="tip">新建首个研究节点，或复制项目入口给 Agent 开始探索。</p>
+       <div class="empty-actions">${button('create-root','Plus','新建节点','btn primary')}
+       ${button('copy-project-agent','Copy','复制项目给 Agent','btn')}</div></div>`:
       ''
     return
   }
@@ -134,6 +136,7 @@ function render() {
 // An older response must never populate a different node's file list.
 const fileCache=new WeakMap()
 const nodeFiles=(projectId,nodeId)=>request('/api/node-path?'+new URLSearchParams({project:projectId,node:nodeId}))
+const projectFiles=projectId=>request('/api/project-path?'+new URLSearchParams({project:projectId}))
 async function loadFiles(n,refresh=false) {
   const container=$('#nodeFiles')
   if(!container) return
@@ -148,19 +151,21 @@ async function loadFiles(n,refresh=false) {
     if(container.isConnected) container.innerHTML=`<div class="file-error">${e(error.message)} ${button('refresh-files','RefreshCw','重试','btn compact')}</div>`
   }
 }
-async function copyAgentText(text,pathOnly=false) {
+async function copyAgentText(text,pathOnly=false,scope='node') {
   try {
     await navigator.clipboard.writeText(text)
     closeModal()
-    toast(pathOnly?'已复制 README.md 路径':'已复制节点地址和说明，可粘贴到 Agent 对话')
+    const target=scope==='project'?'项目':'节点'
+    toast(pathOnly?`已复制${target} README.md 路径`:`已复制${target}地址和说明，可粘贴到 Agent 对话`)
   } catch {
-    previewAgentText(text,pathOnly,true)
+    previewAgentText(text,pathOnly,true,scope)
   }
 }
-function previewAgentText(text,pathOnly=false,manual=false) {
+function previewAgentText(text,pathOnly=false,manual=false,scope='node') {
+  const target=scope==='project'?'项目':'节点'
   const content=`<textarea readonly aria-label="复制内容" rows="${pathOnly?3:10}">${e(text)}</textarea>`
-  dialog(pathOnly?'节点路径':'复制给 Agent',content+(manual?'<p class="tip">已选中内容，请按 Ctrl+C 复制。</p>':''),
-    manual?'完成':'复制',()=>manual?closeModal():copyAgentText(text,pathOnly),{size:'writing-note'})
+  dialog(pathOnly?`${target}路径`:`复制${scope==='project'?'项目':''}给 Agent`,content+(manual?'<p class="tip">已选中内容，请按 Ctrl+C 复制。</p>':''),
+    manual?'完成':'复制',()=>manual?closeModal():copyAgentText(text,pathOnly,scope),{size:'writing-note'})
   if(manual) $('#editor textarea').select()
 }
 async function handoff(mode) {
@@ -173,6 +178,17 @@ async function handoff(mode) {
   if(!text) throw Error('未找到交接说明，请检查本机服务版本')
   if(mode==='preview') return previewAgentText(text)
   return copyAgentText(text,pathOnly)
+}
+async function handoffProject(mode) {
+  const projectId=pid
+  if(!projectId) return
+  const info=await projectFiles(projectId)
+  if(pid!==projectId||modal.open) return
+  const pathOnly=mode==='path'
+  const text=pathOnly?info.readmePath:info.handoff
+  if(!text) throw Error('未找到项目交接说明，请检查本机服务版本')
+  if(mode==='preview') return previewAgentText(text,false,false,'project')
+  return copyAgentText(text,pathOnly,'project')
 }
 function menu(target,content) {
   pop.innerHTML=content
@@ -213,8 +229,8 @@ function projectEditor(edit) {
   const initial=forms.projectFields(value)
   dialog(edit?'项目设置':'新建项目',initial,edit?'保存设置':'创建项目',data=>{
     const title=data.title,question=edit?(data.question??value.question):''
-    const review=edit?{human:!!data.human,agents:Number(data.agents)}:{human:true,agents:0}
-    if(edit&&!review.human&&!review.agents) throw Error('请保留至少一项评审要求')
+    const review=edit?{human:!!data.human,agents:Number(data.agents)}:{human:false,agents:0}
+    if(edit&&(!Number.isInteger(review.agents)||review.agents<0)) throw Error('Agent 评审数应为非负整数')
     if(!title) throw Error('请填写项目名称')
     return save((p,n,db)=>{
       if(edit) {
@@ -414,7 +430,8 @@ function showSource(kind,id) {
     message:[['发言人','author'],['原文','text'],['完整任务','prompt']]}[kind]
   const content=fields.filter(([,key])=>row[key]).map(([label,key])=>
     `<div><small>${label}</small><p class="book-text">${e(row[key])}</p></div>`).join('')
-  dialog(kind==='conversation'?'对话原文':'原始记录'+(kind==='run'?' · '+id:''),content+(kind==='material'?fileAccess(row):'')+
+  const preview=kind==='material'&&isImageAttachment(row)?`<img class="material-preview" src="${e(row.url)}?inline=1" alt="${e(row.title||'')}">`:''
+  dialog(kind==='conversation'?'对话原文':'原始记录'+(kind==='run'?' · '+id:''),preview+content+(kind==='material'?fileAccess(row):'')+
     (row.time?`<small>${e(day(row.time))} ${e(clock(row.time))}</small>`:''))
 }
 function reuseRun() {
@@ -423,9 +440,11 @@ function reuseRun() {
 }
 function workId(row) {return row.role==='human'?'human':'agent:'+row.author.toLowerCase()}
 function approved(q) {
+  const policy=q.review||{human:false,agents:0}
+  if(!policy.human && !(policy.agents>0)) return true
   const human=q.reviews.some(r=>r.role==='human')
   return q.reviews.length>0 && q.reviews.every(r=>r.decision==='同意') &&
-    (!q.review.human||human) && q.reviews.filter(r=>r.role==='agent').length>=q.review.agents
+    (!policy.human||human) && q.reviews.filter(r=>r.role==='agent').length>=(policy.agents||0)
 }
 function applyProposal(p,q) {
   if(!canBranch(p.nodes.find(n=>n.id===q.parent))) throw Error('请选择已有节点')
@@ -452,13 +471,14 @@ function applyProposal(p,q) {
 }
 function branch(parent) {
   if(!canBranch(project().nodes.find(n=>n.id===parent))) throw Error('请选择已有节点')
-  const review=project().review
-  dialog('新建节点',forms.newBranch(project(),parent),'提交评审',data=>{
+  const review=project().review||{human:false,agents:0}
+  const needsReview=!!(review.human||review.agents>0)
+  dialog('新建节点',forms.newBranch(project(),parent),needsReview?'提交评审':'创建节点',data=>{
     if(!data.title) throw Error('请填写节点名称')
     const {title,kind,goal,reason,status,parent}=data
     const q={id:uid(),title,kind,goal,reason,status,parent,main:!!data.main,review,createdAt:now(),reviews:[]}
-    if(data.approve) q.reviews.push({role:'human',author:'我',decision:'同意',text:'',time:now()})
-    return save(p=>applyProposal(p,q),approved(q)?'已批准并创建节点':'分支提案已保存，可在待评审中查看')
+    if(needsReview&&data.approve) q.reviews.push({role:'human',author:'我',decision:'同意',text:'',time:now()})
+    return save(p=>applyProposal(p,q),approved(q)?(needsReview?'已批准并创建节点':'已创建节点'):'分支提案已保存，可在待评审中查看')
   })
   const check=$('[name=approve]')
   if(check) check.onchange=()=>{$('#submit').textContent=check.checked&&!review.agents?'批准并创建':'提交评审'}
@@ -594,11 +614,12 @@ async function snapshot(id) {
 function openProjects(el) {
   menu(el,`<div class="menu-label">我的项目</div>${state.projects.map(p=>item('choose','Folder',p.title+(p.sample?' · 示例':''),p.id,p.id===pid)).join('')}
     <hr>${item('new-project','FolderPlus','新建项目')}${item('history','History','工作区历史')}
+    <a href="/api/backup">${icon('Download',16)}<span>导出完整备份 (.zip)</span></a>
     ${item('quit','Square','停止本地服务')}`)
 }
 function projectMenu(el) {
   const p=project()
-  menu(el,`${item('settings','Settings','项目设置')+item('proposals','ListChecks','分支评审 · '+p.proposals.length)+item('history','History','工作区历史')}
+  menu(el,`${item('copy-project-agent','Copy','复制项目给 Agent')+item('preview-project-agent','Eye','预览项目交接内容')+item('copy-project-readme','Link2','仅复制项目 README.md 路径')}<hr>${item('settings','Settings','项目设置')+item('proposals','ListChecks','分支评审 · '+p.proposals.length)+item('history','History','工作区历史')}
     <a href="/api/export?id=${encodeURIComponent(pid)}" download="${e(p.title)}.md">${icon('Download',16)}导出 Markdown</a>
     <hr>${item('delete-project','Trash2',p.sample?'移除示例项目':'删除项目',p.id,false,'danger')}`)
 }
@@ -639,7 +660,7 @@ function quit() {
     state=null
     closeModal()
     document.body.className='blank'
-    $('#topbar').innerHTML='<div class="brand"><img src="./mark.svg" width="33" alt="">NodeFlow</div>'
+    $('#topbar').innerHTML='<div class="brand"><img src="./mark.svg" width="22" height="22" alt="">NodeFlow</div>'
     clearTree()
     $('#inspector').innerHTML=''
     $('#library').innerHTML=''
@@ -731,9 +752,12 @@ const actions={
   'summary-edit':()=>editSummary(false),'review-draft':()=>editSummary(true),
   'node-path':()=>select(nid,'files'),
   'copy-agent':()=>handoff('copy'),
-  'agent-options':el=>menu(el,item('preview-agent','Eye','预览交接内容')+item('copy-readme','Link2','仅复制 README.md 路径')),
+  'agent-options':el=>menu(el,item('preview-agent','Eye','预览交接内容')+item('copy-readme','Link2','仅复制 README.md 路径')+'<hr>'+item('copy-project-agent','Folder','复制整个项目给 Agent')),
   'preview-agent':()=>handoff('preview'),
   'copy-readme':()=>handoff('path'),
+  'copy-project-agent':()=>handoffProject('copy'),
+  'preview-project-agent':()=>handoffProject('preview'),
+  'copy-project-readme':()=>handoffProject('path'),
   'refresh-files':()=>loadFiles(node(),true),
   'copy-location':async el=>{
     await copyLocation(el)

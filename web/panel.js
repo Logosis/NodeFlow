@@ -1,4 +1,5 @@
-import { escape as e, icon, attrs, button, tool, badge, symbol, kinds, notes, eventIcons, materialIcons, newest, clock, day, stamp } from './ui.js'
+import { escape as e, icon, attrs, button, tool, badge, outcomeBadge, runAge, isImageAttachment, symbol, kinds, notes, eventIcons, materialIcons, newest, clock, day, stamp } from './ui.js'
+import { renderMarkdown } from './markdown.js'
 import { researchBar, staleBadge, versionLog } from './versions.js'
 import { feedback } from './feedback.js'
 import { summaryOf, backgroundOf, conclusionOf, references, messages, nextNote, excerpt, legacyTitles, hasArchive } from './node-data.js'
@@ -49,12 +50,14 @@ function runs(n) {
     ${button('compare','GitCompare','对比运行','btn',n.runs.length<2?'disabled title="至少需要两次运行"':'')}
     ${button('run','Plus','登记运行','btn primary')}</div>
     ${!n.runs.length?empty('FlaskConical','暂无运行记录'):
-      newest(n.runs).map(r=>`<div class="run-card"><button class="record" data-action="run" ${attrs(r.id)}>
-        <span class="flex"><span class="num">${e(r.id)}</span>${badge(r.status)}<time>${stamp(r.time)}</time></span>
+      newest(n.runs).map(r=>{
+        const age=runAge(r)
+        return `<div class="run-card"><button class="record" data-action="run" ${attrs(r.id)}>
+        <span class="flex"><span class="num">${e(r.id)}</span>${badge(r.status)}${age?`<span class="run-age${age.stale?' stale-run':''}">${e(age.text)}</span>`:''}<time>${stamp(r.time)}</time></span>
         <strong>${e(r.name)}</strong>${r.author?`<small>${e(r.author)}${r.verifies?' · 复验 '+e(r.verifies==='node'?'本节点':r.verifies):''}</small>`:''}${r.params?`<small>${e(r.params)}</small>`:''}
         ${r.metric?`<b class="result">${e(r.metric)}</b>`:''}
         ${r.output?`<small>产出 · ${e(r.output)}</small>`:''}
-      </button>${r.status==='运行中'?'':button('verify','ClipboardCheck','登记复验','btn compact',attrs(r.id))}</div>`).join('')}`
+      </button>${r.status==='运行中'?'':button('verify','ClipboardCheck','登记复验','btn compact',attrs(r.id))}</div>`}).join('')}`
 }
 export function fileAccess(row) {
   const url=row.url||''
@@ -69,6 +72,7 @@ function materials(n) {
       newest(n.materials).map(r=>`<div class="record material">
         <div class="flex">${symbol([materialIcons[r.type]||'Paperclip','blue'])}
         <strong>${e(r.title)}</strong><span class="spacer"></span>${tool('material','Pencil','编辑材料',attrs(r.id))}</div>
+        ${isImageAttachment(r)?`<button type="button" class="material-thumb" data-action="source" data-kind="material" ${attrs(r.id)} title="查看大图"><img src="${e(r.url)}?inline=1" alt="${e(r.title)}" loading="lazy"></button>`:''}
         <small>${e(r.note)}</small><small>${e(r.filename||r.url)}</small>
         <div class="flex"><small>${e(r.type)} · ${stamp(r.time)}</small><span class="spacer"></span>${fileAccess(r)}</div>
         </div>`).join('')}`
@@ -103,7 +107,7 @@ export function valueOfField(n,key) {
 function part(n,key,extra='',action='') {
   const label=fields[key], text=valueOfField(n,key)
   return `<section class="part"><div class="flex"><h2>${label}</h2>${tool('field','Pencil','编辑'+label,attrs(key))}<span class="spacer"></span>${action}</div>
-    ${text?`<p class="book-text">${e(text)}</p>`:''}${extra}</section>`
+    ${text?`<div class="book-text md">${renderMarkdown(text)}</div>`:''}${extra}</section>`
 }
 function overview(p,n) {
   const children=p.nodes.filter(row=>row.parent===n.id)
@@ -116,14 +120,13 @@ function overview(p,n) {
   const content=`${n.discussion?.draft?`<div class="book-draft flex">${icon('MessageSquare',16)}有一份摘要草稿<span class="spacer"></span>${button('review-draft','','查看草稿')}</div>`:''}
     <section class="abstract">
       <div class="flex"><h2>摘要</h2>${tool('summary-edit','Pencil','编辑摘要')}${staleBadge(n)}</div>
-      ${summary?`<p class="book-text">${e(summary)}</p>`:''}${cited(n,n)}
+      ${summary?`<div class="book-text md">${renderMarkdown(summary)}</div>`:''}${cited(n,n)}
     </section>
     ${part(n,'goal',background.length?`<details class="book-meta"><summary>分支依据与评审</summary>${background.map(s=>`<p class="book-text">${e(s)}</p>`).join('')}</details>`:'')}
     ${part(n,'method',method,button('section','Plus','添加章节','btn text-btn'))}
     ${part(n,'conclusion')}
     ${part(n,'next',children.map(c=>pageChild(c)).join(''),button('branch','GitBranch','延伸探索','btn text-btn'))}`
   const start=`<section class="first-note">
-      <div class="paper-mark" aria-hidden="true">${icon('NotebookPen',27)}${icon('MessageSquare',17)}</div>
       <h2>还没有研究记录</h2>
       <p>点击「复制给 Agent」，粘贴到对话中开始讨论。</p>
     </section>${links(n)}
@@ -140,7 +143,7 @@ function chapter(n,section) {
     ${i?tool('up','ArrowUp','上移章节',attrs(section.id)):''}
     ${i<n.sections.length-1?tool('down','ArrowUp','下移章节',attrs(section.id)):''}
     ${tool('section','Pencil','编辑章节',attrs(section.id))}</div>
-    <p class="book-text">${e(section.text)}</p>${cited(n,section)}
+    <div class="book-text md">${renderMarkdown(section.text)}</div>${cited(n,section)}
     <button class="write-summary" data-action="section" ${attrs(section.id)}>${icon('Pencil',16)}继续整理</button>`
 }
 function rawHistory(n) {
@@ -173,7 +176,7 @@ function status(n) {
 export function inspect(p,n,tab,draft,reading,commentDraft) {
   const parent=p.nodes.find(item=>item.id===n.parent)
   if(!reading) return `<div class="panel-head">
-    <div class="flex cap"><span class="num">${e(n.id)}</span> · ${e(n.kind)} ${status(n)}
+    <div class="flex cap"><span class="num">${e(n.id)}</span> · ${e(n.kind)} ${status(n)} ${outcomeBadge(n.outcome)}
       <span class="spacer"></span>${tool('edit','Pencil','编辑节点')}${tool('node-actions','Ellipsis','更多节点操作')}</div>
     <h1>${e(n.title)}</h1></div>
     <div class="scroll" id="details"><div class="summary">
@@ -190,10 +193,10 @@ export function inspect(p,n,tab,draft,reading,commentDraft) {
         <div class="flex book-line">
           ${tab!=='summary'?button('open-book','ArrowLeft','返回节点','book-origin'):button('return-tree','Network','探索树','book-origin')}
           ${parent?`<span>/</span><button class="book-origin" title="${e(parent.title)}" data-action="select" ${attrs(parent.id)}>${e(parent.id)}</button>`:''}
-          / <span class="num">${e(n.id)}</span> ${status(n)}
+          / <span class="num">${e(n.id)}</span> ${status(n)} ${outcomeBadge(n.outcome)}
           <span class="spacer"></span>${tool('node-actions','Ellipsis','更多节点操作')}</div>
-        <div class="flex book-heading">${symbol(kinds[n.kind]||kinds.探索,22)}
-          <h1><button class="editable-name" data-action="edit" title="编辑节点名称和类型">${e(n.title)} ${icon('Pencil',16)}</button></h1>
+        <div class="flex book-heading">${symbol(kinds[n.kind]||kinds.探索,17)}
+          <h1><button class="editable-name" data-action="edit" title="编辑节点名称和类型">${e(n.title)} ${icon('Pencil',15)}</button></h1>
           <div class="flex node-commands">${handoffButton()}
             ${button('show-feedback','MessageSquare','评论 '+(n.comments?.length||0),'btn comment-toggle')}</div></div>
         ${tab==='summary'?researchBar(n):tab==='files'?button('material','Plus','添加材料','btn compact file-add'):''}

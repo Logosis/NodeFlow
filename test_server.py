@@ -140,7 +140,9 @@ class LocalAppTests(unittest.TestCase):
     def test_invalid_main_or_proposal_rejected(self):
         for changes in ({"nodes": [], "mainId": "N000"},
                         {"nodes": [], "mainId": None, "proposals": [{"parent": "N000"}]},
-                        {"mainId": None}, {"proposals": [{"parent": "N999"}]}):
+                        {"mainId": None}, {"proposals": [{"parent": "N999"}]},
+                        {"review": {"human": False, "agents": -1}},
+                        {"review": {"human": "yes", "agents": 0}}):
             state = workspace()
             state["projects"][0].update(changes)
             self.assertEqual(self.call("PUT", "/api/state", state)[0], 400)
@@ -196,6 +198,52 @@ class LocalAppTests(unittest.TestCase):
         with patch.object(server, "WEB", self.root):
             (self.root / "index.html").write_bytes(b"home")
             self.assertEqual(self.call("GET", "/")[1], b"home")
+
+    def test_inline_image_magic_bytes_context_and_backup_zip(self):
+        import io
+        import zipfile
+
+        png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
+        svg = b"<svg xmlns='http://www.w3.org/2000/svg' onload='alert(1)'></svg>"
+        png_url = self.call("POST", "/api/files", png)[1]["url"]
+        svg_url = self.call("POST", "/api/files", svg)[1]["url"]
+
+        status, body, headers = self.call("GET", png_url + "?inline=1")
+        self.assertEqual((status, body), (200, png))
+        self.assertEqual(headers["Content-Type"], "image/png")
+        self.assertEqual(headers["Content-Disposition"], "inline")
+        self.assertEqual(headers["Content-Security-Policy"], "sandbox")
+
+        # SVG must never be served inline even with ?inline=1.
+        status, _, svg_headers = self.call("GET", svg_url + "?inline=1")
+        self.assertEqual(status, 200)
+        self.assertEqual(svg_headers["Content-Type"], "application/octet-stream")
+        self.assertEqual(svg_headers["Content-Disposition"], "attachment")
+
+        state = workspace()
+        state["projects"][0]["nodes"][1]["materials"] = [{"id": "M01", "title": "loss.png", "url": png_url}]
+        self.call("PUT", "/api/state", state)
+
+        # Context API returns compact structured payload and rejects missing targets.
+        c_status, ctx, _ = self.call("GET", "/api/context?project=campus&node=N001")
+        self.assertEqual(c_status, 200)
+        self.assertEqual(ctx["node"]["id"], "N001")
+        self.assertEqual(self.call("GET", "/api/context?project=missing")[0], 404)
+        self.assertEqual(self.call("GET", "/api/context?project=campus&node=N999")[0], 404)
+
+        # Backup ZIP contains state.json, workspace docs, and referenced attachment.
+        b_status, zbytes, b_headers = self.call("GET", "/api/backup")
+        self.assertEqual(b_status, 200)
+        self.assertEqual(b_headers["Content-Type"], "application/zip")
+        self.assertIn("attachment", b_headers["Content-Disposition"])
+        with zipfile.ZipFile(io.BytesIO(zbytes)) as zf:
+            names = set(zf.namelist())
+            self.assertIn("state.json", names)
+            self.assertIn("WORKSPACE.md", names)
+            self.assertIn("INDEX.md", names)
+            key = png_url.rsplit("/", 1)[-1]
+            self.assertIn(f"files/{key}", names)
+            self.assertEqual(zf.read(f"files/{key}"), png)
 
 
 if __name__ == "__main__":

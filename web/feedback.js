@@ -72,7 +72,7 @@ export function feedback(n,draft) {
         <p>${e(c.text)}</p>${run?result(run,runs.get(run.verifies)):''}
         <button class="reply" data-action="reply" ${attrs(c.id)}>回复</button>
       </article>`
-    }).join('')||`<div class="no-comments">${icon('MessageSquare',24)}<strong>暂无评论</strong></div>`}</div>
+    }).join('')||`<div class="no-comments">${icon('MessageSquare',18)}<strong>暂无评论</strong></div>`}</div>
     <form id="commentForm">
       ${reply?`<div class="flex replying"><span>回复 ${e(reply.author)} · ${e(excerpt(reply.text,35))}</span>${tool('reply','X','取消回复')}</div>`:''}
       <textarea aria-label="评论内容" name="text" required placeholder="写评论…" rows="3">${e(draft.text)}</textarea>

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fileMarkup } from '../web/node-files.js'
-import { newNode,editFields,newBranch } from '../web/forms.js'
+import { newNode,editFields,newBranch,projectFields } from '../web/forms.js'
 import { inspect } from '../web/panel.js'
 
 const folder='D:\\研究\\nodes\\N000'
@@ -59,4 +59,17 @@ test('root and child share node fields and do not force a proposal or fixed topi
   }
   assert.doesNotMatch(panel,/与 Agent 讨论|发送给|派发|查看任务/)
   assert.match(inspect(p,root,'messages',{},true,{}),/对话归档/)
+})
+test('direct branching policy skips approval checkbox and project settings allow disabling review',()=>{
+  const root={id:'N000',kind:'探索',title:'基线',parent:null,events:[],runs:[],materials:[]}
+  const free={title:'自由项目',question:'',nodes:[root],review:{human:false,agents:0}}
+  const html=newBranch(free,root.id)
+  assert.ok(html.startsWith(newNode()))
+  assert.doesNotMatch(html,/name="approve"/)
+  assert.match(html,/允许直接新建子节点/)
+  const settings=projectFields(free)
+  assert.doesNotMatch(settings,/name="human"[^>]*checked/)
+  const gated={...free,review:{human:true,agents:1}}
+  assert.match(newBranch(gated,root.id),/name="approve"/)
+  assert.match(projectFields(gated),/name="human"[^>]*checked/)
 })

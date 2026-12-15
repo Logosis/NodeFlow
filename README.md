@@ -15,22 +15,22 @@ Windows 双击 **[启动 NodeFlow.cmd](启动%20NodeFlow.cmd)**，浏览器会�
 ## 第一次记录
 
 1. 首页左侧列出项目，右侧等待选择。想先试用，点「查看示例」打开「短期用电量预测」，在 N003 点「运行 → 对比运行」。示例指标、状态和材料路径都是虚构的。
-2. 「新建项目」只填名称。项目初始为空，点「新建节点」给第一个节点起名，例如「复核数据划分」。实验背景可留空，保存后出现根节点 N000。
-3. 点 **「复制给 Agent」**，粘贴到能访问这台电脑的 Agent 对话里，再说出你想研究的问题。空节点默认折叠「研究正文」，有内容后直接展示。聊出新进展后，Agent 可以按约定整理节点。回来先读摘要，点「版本历史」看依据和修改。需要纠偏时可以在对话里指出，也可以点「更新研究」自行修改。
-4. 有了需要独立判断的新问题，再点树上的加号或「下一步」旁的「延伸探索」提出分支。未满足评审条件的提案留在「待评审」。节点菜单可切换主线。
-5. 用 **Ctrl+K** 搜索节点、记录和运行参数。项目菜单可导出 Markdown、查看工作区历史、调整评审设置或移除示例。从工作区历史恢复项目会创建副本，保留当前项目。
+2. 「新建项目」只填名称。项目初始为空，可以点「新建节点」给第一个节点起名（例如「复核数据划分」），保存后出现根节点 N000；也可以直接点「复制项目给 Agent」，由 Agent 讨论后用命令行创建首个节点。
+3. 点 **「复制给 Agent」**（单节点）或树视图/项目菜单中的 **「复制项目给 Agent」**（整个项目），粘贴到能访问这台电脑的 Agent 对话里，再说出你想研究的问题。空节点默认折叠「研究正文」，有内容后直接展示。聊出新进展后，Agent 可以按约定整理当前节点，也可以在需要独立验证的新方向上新建子节点。回来先读摘要，点「版本历史」看依据和修改。需要纠偏时可以在对话里指出，也可以点「更新研究」自行修改。
+4. 有了需要独立判断的新问题，再点树上的加号、「下一步」旁的「延伸探索」，或由 Agent 用 `record.py branch` 创建子节点。新项目默认允许本人和 Agent 直接新建子节点；若在「项目设置」开启了分支评审，未满足条件的提案会留在「待评审」。节点菜单和 `record.py main` 可切换主线。
+5. 用 **Ctrl+K** 搜索节点、记录和运行参数。项目菜单可复制项目给 Agent、导出 Markdown、查看工作区历史、调整评审设置或移除示例。从工作区历史恢复项目会创建副本，保留当前项目。
 
-分支默认由本人批准，也可要求若干名 Agent 通过。评审在外部完成后，使用者手动登记意见。每个名称计最近一次意见，存在反对或要求修改时不创建子节点。评论、复验和归档对话都不计作分支评审。评审通过后只增加一条节点记录。
+新项目默认允许直接新建子节点（免审），也可在「项目设置」中按需开启本人批准或要求若干名 Agent 通过。开启分支评审后，提案可通过界面或 `record.py review` 登记意见；每个名称计最近一次意见，存在反对或要求修改时不创建子节点。评论、复验和归档对话都不计作分支评审。评审通过后只增加一条节点记录。
 
 ### 删除项目
 
 点左侧项目名旁的垃圾桶，核对名称和节点数量后确认删除。空项目也可直接删除。若误删，打开「工作区历史」，选择删除前的快照，将项目恢复为副本。工作区只保留最近 30 份快照。删除项目会移除其节点和对应的自动生成记录，外部文件和上传的附件仍保留。
 
-## 在对话中维护节点
+## 在对话中维护节点与多 Agent 协作
 
-「复制给 Agent」会复制本机节点 README 路径、记录工具路径、当前服务端口和一段接手说明。按钮旁的箭头可预览内容，或只复制 README 路径。复制不会发出消息，也不会把研究正文塞进剪贴板。
+节点的 **「复制给 Agent」** 会复制本机节点 README 路径、记录工具路径、当前服务端口和一段接手说明。按钮旁的箭头可预览内容、只复制 README 路径，或切换为 **「复制整个项目给 Agent」**。项目探索树视图、空项目页与项目菜单也提供 **「复制项目给 Agent」**，把项目 `README.md` 入口交给新 Agent，便于多个 Agent 基于完整项目树了解主线、已有结论、运行中实验与重复限制后分工推进。复制不会发出消息，也不会把研究正文塞进剪贴板。
 
-例如，新建「立项讨论」后，粘贴交接内容，接着说「我想弄清街道树荫是否会影响步行舒适度，先聊聊什么问题值得研究」。知道研究方向后，Agent 就可以把目的与已明确的范围记下来。未查证的假设仍应标为假设。换人继续时，复制同一节点，再说「帮我看看上次对照组的选择有什么问题」。
+例如，新建「立项讨论」后，粘贴交接内容，接着说「我想弄清街道树荫是否会影响步行舒适度，先聊聊什么问题值得研究」。知道研究方向后，Agent 就可以把目的与已明确的范围记下来。未查证的假设仍应标为假设。换人或新开并行 Agent 时，可复制同一节点继续补充，或复制整个项目让新 Agent 自行查看现状后用 `record.py branch` 开出新节点开展实验。
 
 节点指南与工作区说明共用「Agent 协作约定」。随讨论形成阶段性进展，Agent 署名更新受影响的栏目，并核对摘要。若只想讨论，可以直接告诉 Agent 这次先不写入。归档完整对话是单独的可选操作。
 
@@ -97,36 +97,54 @@ Agent 需要能读取本地文件、运行 Python 并访问本机 NodeFlow 服�
 
 保持 NodeFlow 本地服务运行。以下以手动打开的示例项目为例，在 NodeFlow 项目根目录的 PowerShell 中运行。若从实验仓库调用，把 `record.py` 换成其绝对路径。
 
-先用 `list` 定位项目和节点，再用 `show` 核对当前正文、运行和评论。`history` 列出历次修订，加 `--version 1` 可查看该节点第 1 版正文。
+先用 `context` 一键获取项目或节点的精简上下文（包含主线、沿途父节点摘要、相邻分支、在途运行和快捷命令，无需逐个通读多个文件）；需要按需下钻某章节或某次运行配置时再用 `show`。`history` 列出历次修订，加 `--version 1` 可查看该节点第 1 版正文。
 
 ```powershell
+python record.py context example
+python record.py context example N003
+python record.py show example N003 --section S01
+python record.py show example N003 --run R03
 python record.py list
-python record.py show example N003
-python record.py history example N003
 python record.py history example N003 --version 1
 ```
 
 **两个编号用途不同。** 正文版本号属于单个节点，用于查看和恢复旧正文。工作区版本号由 `show` 显示，用于 `--if-revision` 检查写入冲突。即使正文没变，其他人追加一条运行也会改变工作区版本号。
 
-### 追加实验记录
+### 追加实验记录与运行生命周期
 
-以下命令会写入示例项目。用于真实研究时，换成自己的项目名称或 ID、节点编号、署名和实测结果。只登记确实执行过的运行与复验。
+以下命令会写入示例项目。用于真实研究时，换成自己的项目名称或 ID、节点编号、署名和实测结果。只登记确实执行过的运行与复验。多 Agent 并行时，建议实验开跑前先登记 `--status 运行中`，结束后用 `run-update` 回填指标与产出。
 
 ```powershell
 python record.py note example N003 "复核通知时间后再做验证" --type 观察 --author 我
-python record.py run example N003 "固定划分复测" --author "Agent A" --params "seed=7" --metric "MAE 94 kWh" --output "results/mae.csv"
+python record.py run example N003 "固定划分复测" --status 运行中 --author "Agent A" --params "seed=7" --code "src/calendar.py"
+python record.py run-update example N003 R05 --status 已完成 --metric "MAE 94 kWh" --output "results/mae.csv" --author "Agent A"
+python record.py material example N003 "复测结果表" --type 产出 --path "results/mae.csv" --author "Agent A"
+python record.py section example N003 "发布时间核查" --text "核对两条调休通知的发布日期。" --ref run:R05 --author "Agent A"
 python record.py comment example N003 "调休通知在预测时可用吗？" --author 复核者
 python record.py verify example N003 R03 "更换随机种子后误差略有上升" --author 复核者 --params "seed=7" --metric "MAE 95 kWh"
 ```
 
 - 回复评论时给 `comment` 加 `--reply-to 评论ID`。用 `show` 查实际编号。
+- `run` 在 `待开始` 节点上首次登记时会自动将节点状态切为 `进行中`。`run-update` 仅可更新未涉及复验的运行，支持 `--git` 追加提交信息。
+- `material` 支持 `--path` / `--url` 登记路径或网址，也支持 `--upload 本地文件` 直接上传附件（上限 64 MiB）。`section` 加 `--id S01` 可修订已有章节，支持 `--text -` 从标准输入读取。
 - `verify` 默认沿用原运行的参数、代码、输入数据和环境，可显式覆盖。将 `R03` 换成 `node` 可复验整个探索。`run` 和 `verify` 都可加 `--status 失败 --note "失败原因"`。
 - 如需归档对话，可用 `python record.py conversation example N003 --file "讨论.md" --file "复查.txt" --author "我与 Agent"`。
 - 在实验仓库执行 `run` 时加 `--git` 可记录当前仓库路径、HEAD 和未提交标记。工作区差异需另存为材料。非默认端口用 `python record.py --port 8766 list`。切回浏览器或点击「本地已保存」检查更新。
 
-### 更新节点正文
+### 新建节点、分支评审与切换主线
 
-`update` 只替换指定栏目的完整内容，省略的栏目保持原样。补充实验时，请先把原有内容与新发现合并。可同时更新一至五项，每项只写一次且正文不能为空。`--author` 默认是「我」，外部 Agent 请填自己的名称。`--reason` 和 `--if-revision` 可选，多人接手时建议都填。
+当出现需要独立回答的新问题时，Agent 可以直接通过命令行新建子节点（空项目省略 `--parent` 可创建首个节点 `N000`）。项目开启分支评审时，`branch` 会自动提交待评审提案，由本人或其他 Agent 用 `review` 登记意见；条件满足后自动创建正式节点。
+
+```powershell
+python record.py branch example "临时停课单独消融" --parent N003 --author "Agent B" --kind 实验 --background "单独验证停课通知的贡献" --reason "区分常规校历与临时停课"
+python record.py proposals example
+python record.py review example P01 同意 --author "Agent A" --text "对照清晰，支持推进"
+python record.py main example N007 --author "我" --reason "聚焦停课消融结果"
+```
+
+### 更新节点正文与状态
+
+`update` 只替换指定栏目的完整内容，省略的栏目保持原样。补充实验时，请先把原有内容与新发现合并。可同时更新正文、标题、状态、类型、重复策略和摘要引用，每项正文只写一次且不能为空。`--author` 默认是「我」，外部 Agent 请填自己的名称。`--reason` 和 `--if-revision` 可选，多人接手时建议都填。
 
 | 选项 | 栏目 |
 | --- | --- |
@@ -135,6 +153,8 @@ python record.py verify example N003 R03 "更换随机种子后误差略有上�
 | `--content` | 实验内容 |
 | `--conclusion` | 实验总结 |
 | `--next` | 下一步 |
+| `--title` / `--status` / `--outcome` / `--kind` / `--repeat` | 节点标题、状态、结论结果标签（支持假设/否定假设/证据不足/待定/无）、研究类型、重复策略 |
+| `--add-ref KIND:ID` | 为摘要追加引用（如 `run:R05`、`material:M01`） |
 
 更新前先运行 `show`。假设查到工作区版本为 17，可以这样写入示例项目。实际使用时请替换版本号和内容。
 
@@ -181,7 +201,7 @@ python record.py history example N003
 
 项目目录名由项目 ID 计算，可直接沿 `INDEX.md` 的链接进入。每个节点按需生成评论文件、章节 `research/`、对话 `conversations/`、过程和材料索引 `records/`、运行 `runs/`。运行编号在所属节点内有效。
 
-**迁移或长期保存时，先停止服务，再复制整个 `data/` 目录。** 导出的 Markdown 引用本机附件地址，单独一份文档不包含附件。只登记路径的外部材料需要自行备份。移除记录后，历史、此前生成的项目文档和附件可能仍保留在本机。
+**迁移或长期保存时，可直接点左侧「我的项目 → … → 导出完整备份 (.zip)」一键打包 `state.json`、目录说明与已上传附件；也可先停止服务再复制整个 `data/` 目录。** 导出的 Markdown 引用本机附件地址，单独一份文档不包含附件。只登记路径的外部材料需要自行备份。移除记录后，历史、此前生成的项目文档和附件可能仍保留在本机。
 
 ## 开发与测试
 

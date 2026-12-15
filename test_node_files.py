@@ -566,6 +566,86 @@ class NodeFilesTests(unittest.TestCase):
                 self.store.save(self.state)
             self.assertEqual(self.store.read(), original)
 
+    def test_project_path_handoff_and_proposals_in_project_readme(self):
+        def project_info(pid):
+            query = urlencode({"project": pid})
+            request = SimpleNamespace(server=SimpleNamespace(store=self.store, server_port=8766),
+                                      headers={"Host": "localhost:8766"}, command="GET",
+                                      path="/api/project-path?" + query, reply=lambda data: data)
+            return server.Handler.dispatch(request)
+
+        self.project.update(
+            id="study-1", title="绝密项目标题", question="绝密问题内容",
+            review={"human": False, "agents": 0},
+            proposals=[{"id": "P01", "parent": "N000", "title": "补充消融", "author": "Agent A",
+                        "goal": "检查特征贡献", "reason": "定位收益来源",
+                        "review": {"human": True, "agents": 0},
+                        "reviews": [{"role": "agent", "author": "Agent B", "decision": "同意", "text": "赞成"}]}],
+        )
+        self.node["runs"] = [{"id": "R01", "name": "基线训练", "status": "运行中", "author": "Agent A"}]
+        self.save()
+        info = project_info("study-1")
+        self.assertTrue(info["readmePath"].endswith("README.md"))
+        self.assertIn(info["readmePath"], info["handoff"])
+        self.assertIn("--port 8766", info["handoff"])
+        self.assertIn("直接新建子节点", info["handoff"])
+        self.assertNotIn("绝密项目标题", info["handoff"])
+        self.assertNotIn("绝密问题内容", info["handoff"])
+        for token in ("允许直接新建子节点", "待评审提案（1）", "P01", "补充消融", "Agent A", "Agent B",
+                      "record.py branch study-1", "record.py proposals study-1"):
+            self.assertIn(token, info["readme"])
+
+        # Project with review policy reflects proposal wording in both node and project handoff.
+        self.project["review"] = {"human": True, "agents": 1}
+        self.save()
+        reviewed_info = project_info("study-1")
+        self.assertIn("提交分支提案", reviewed_info["handoff"])
+        self.assertIn("需人工批准 · 至少 1 名 Agent 通过", reviewed_info["readme"])
+        self.assertIn("提交分支提案", self.node_info("N000")["handoff"])
+
+        # Empty project handoff guides Agent to create N000 via branch.
+        self.project.update(nodes=[], mainId=None, proposals=[])
+        self.save()
+        empty_info = project_info("study-1")
+        self.assertIn("尚无节点", empty_info["handoff"])
+        self.assertIn("record.py branch", empty_info["handoff"])
+
+        # Manual edits to project README are never overwritten and surface 409.
+        readme_file = Path(empty_info["readmePath"])
+        readme_file.write_text("本地手写备注", encoding="utf-8")
+        self.assertTrue(self.store.refresh_documents())
+        self.assertEqual(read(readme_file), "本地手写备注")
+        with self.assertRaises(server.Problem) as err:
+            project_info("study-1")
+        self.assertEqual(err.exception.status, 409)
+
+    def test_pre_branch_guides_upgrade_without_conflict(self):
+        self.save()
+        before = self.store.path.read_bytes()
+        for name, content in server.workspace_files(self.state, pre_branch=True).items():
+            server.write_atomic(self.store.root / name, content)
+        node_readme = self.folder / "README.md"
+        old_node = node_readme.read_bytes().replace(server.RECORD_GUIDE.encode(), server.PREVIOUS_RECORD_GUIDE.encode())
+        node_readme.write_bytes(old_node)
+        self.assertFalse(self.store.refresh_documents())
+        self.assertIn("record.py branch", read(node_readme))
+        self.assertIn("record.py run-update", read(self.store.root / "WORKSPACE.md"))
+        self.assertIn("分支规则", read(self.folder.parent.parent / "README.md"))
+        self.assertEqual(self.store.path.read_bytes(), before)
+
+    def test_handoff_includes_one_shot_context_command_only_for_safe_ids(self):
+        self.project["id"] = "study-1"
+        self.save()
+        node_handoff = self.node_info("N000")["handoff"]
+        self.assertIn("context study-1 N000", node_handoff)
+        self.assertIn("--port 1234", node_handoff)
+        # Unsafe project ID must not be spliced into a shell command.
+        self.project["id"] = "校园/用电"
+        self.save()
+        unsafe_handoff = self.node_info("N000")["handoff"]
+        self.assertNotIn("context 校园/用电", unsafe_handoff)
+        self.assertIn("README.md", unsafe_handoff)
+
 
 if __name__ == "__main__":
     unittest.main()

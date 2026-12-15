@@ -348,6 +348,219 @@ class RecordTests(unittest.TestCase):
             record.request(self.port, self.original)
         self.assertEqual(self.http.store.read(), newer)
 
+    def test_branch_root_and_direct_child_creation(self):
+        state = self.http.store.read()
+        state["projects"].append({
+            "id": "fresh", "title": "新研究", "question": "比较方案",
+            "review": {"human": False, "agents": 0}, "mainId": None, "nodes": [], "proposals": [],
+        })
+        self.http.store.save(state)
+        self.cli("branch", "fresh", "首个节点", "--parent", "N000", expected=1)
+        out = self.cli("branch", "fresh", "数据核查", "--author", "Agent A", "--background", "核对样本口径")
+        self.assertIn("N000", out)
+        self.assertIn("README.md", out)
+        saved = self.http.store.read()
+        fresh = next(p for p in saved["projects"] if p["id"] == "fresh")
+        self.assertEqual(fresh["mainId"], "N000")
+        self.assertEqual(fresh["nodes"][0]["versions"][0]["author"], "Agent A")
+        self.assertEqual(fresh["nodes"][0]["status"], "进行中")
+
+        self.cli("branch", "fresh", "缺父节点", expected=1)
+        stream = io.TextIOWrapper(io.BytesIO("用新特征测试。\r\n".encode("utf-8-sig")))
+        with stream, patch.object(record.sys, "stdin", stream):
+            child_out = self.cli("branch", "fresh", "特征实验", "--parent", "N000",
+                                 "--author", "Agent B", "--kind", "实验", "--background", "-",
+                                 "--reason", "验证增益")
+        self.assertIn("N001", child_out)
+        self.assertIn("README.md", child_out)
+        saved = self.http.store.read()
+        fresh = next(p for p in saved["projects"] if p["id"] == "fresh")
+        self.assertEqual(fresh["mainId"], "N000")
+        self.assertEqual(len(fresh["nodes"]), 2)
+        child = fresh["nodes"][1]
+        self.assertEqual((child["id"], child["parent"], child["kind"], child["status"]), ("N001", "N000", "实验", "待开始"))
+        self.assertEqual((child["goal"], child["reason"]), ("用新特征测试。", "验证增益"))
+        self.assertEqual(child["events"][0]["author"], "Agent B")
+        self.assertEqual(child["versions"][0]["author"], "Agent B")
+
+        self.cli("branch", "fresh", "推进主线", "--parent", "N001", "--author", "Agent C", "--main")
+        fresh = next(p for p in self.http.store.read()["projects"] if p["id"] == "fresh")
+        self.assertEqual(fresh["mainId"], "N002")
+
+    def test_branch_proposal_and_agent_review_flow(self):
+        state = self.http.store.read()
+        state["projects"][0]["review"] = {"human": False, "agents": 2}
+        self.http.store.save(state)
+        out = self.cli("branch", "campus", "气象消融", "--parent", "N001", "--author", "Agent A",
+                       "--background", "评估温度特征", "--reason", "夏季误差高")
+        self.assertIn("分支提案", out)
+        self.assertIn("P01", out)
+        self.assertIn("P01", self.cli("list"))
+        self.assertIn("气象消融", self.cli("proposals", "campus"))
+        self.assertIn("待评审分支 P01", self.cli("show", "campus", "N001"))
+
+        # Agent A approves twice -> still counts as 1 reviewer.
+        self.cli("review", "campus", "P01", "同意", "--author", "Agent A", "--text", "有依据")
+        self.cli("review", "campus", "P01", "同意", "--author", "Agent A", "--text", "补充理由")
+        project = self.http.store.read()["projects"][0]
+        self.assertEqual(len(project["proposals"]), 1)
+        self.assertEqual(len(project["proposals"][0]["reviews"]), 1)
+        self.assertEqual(len(project["proposals"][0]["history"]), 1)
+
+        # Agent B rejects -> blocks creation.
+        self.cli("review", "campus", "P01", "反对", "--author", "Agent B", "--text", "缺少数据")
+        self.assertEqual(len(self.http.store.read()["projects"][0]["proposals"]), 1)
+
+        # Agent B updates opinion to approve -> reaches 2/2 and materializes N002.
+        done = self.cli("review", "campus", "P01", "同意", "--author", "Agent B", "--text", "数据已核实")
+        self.assertIn("已创建节点", done)
+        self.assertIn("N002", done)
+        project = self.http.store.read()["projects"][0]
+        self.assertEqual(project["proposals"], [])
+        created = next(n for n in project["nodes"] if n["id"] == "N002")
+        self.assertEqual(created["parent"], "N001")
+        self.assertEqual(len(created["approvals"]), 2)
+
+        # Human + Agent policy requires both.
+        state = self.http.store.read()
+        state["projects"][0]["review"] = {"human": True, "agents": 1}
+        self.http.store.save(state)
+        self.cli("branch", "campus", "跨年检验", "--parent", "N002", "--author", "Agent C")
+        self.cli("review", "campus", "P02", "同意", "--author", "Agent C")
+        self.assertEqual(len(self.http.store.read()["projects"][0]["proposals"]), 1)
+        self.cli("review", "campus", "P02", "同意", "--role", "human", "--text", "可以推进")
+        self.assertEqual(self.http.store.read()["projects"][0]["proposals"], [])
+        self.assertTrue(any(n["id"] == "N003" for n in self.http.store.read()["projects"][0]["nodes"]))
+
+    def test_run_lifecycle_and_frozen_protection(self):
+        self.cli("branch", "campus", "待执行实验", "--parent", "N001", "--author", "Agent A")
+        self.cli("run", "campus", "N002", "首轮训练", "--status", "运行中", "--author", "Agent A",
+                 "--params", "lr=0.01", "--code", "train.py")
+        node = next(n for n in self.http.store.read()["projects"][0]["nodes"] if n["id"] == "N002")
+        self.assertEqual(node["status"], "进行中")
+        self.assertEqual(node["runs"][0]["status"], "运行中")
+        self.assertIn("运行中 R01 首轮训练", self.cli("list"))
+        self.assertIn("Agent A", self.cli("list"))
+
+        self.cli("run-update", "campus", "N002", "R01", "--status", "已完成",
+                 "--metric", "MAE 92 kWh", "--output", "results/r01.csv", "--author", "Agent A")
+        node = next(n for n in self.http.store.read()["projects"][0]["nodes"] if n["id"] == "N002")
+        self.assertEqual((node["runs"][0]["status"], node["runs"][0]["metric"]), ("已完成", "MAE 92 kWh"))
+        self.assertTrue(any("R01 · 首轮训练 更新为已完成，MAE 92 kWh" in e["text"] for e in node["events"]))
+        self.assertTrue(node["summaryStale"])
+
+        self.cli("verify", "campus", "N002", "R01", "复核一致", "--author", "Agent B", "--metric", "MAE 92.2 kWh")
+        before = self.http.store.read()
+        self.cli("run-update", "campus", "N002", "R01", "--metric", "篡改", expected=1)
+        self.cli("run-update", "campus", "N002", "R02", "--metric", "篡改", expected=1)
+        self.assertEqual(self.http.store.read(), before)
+
+    def test_update_metadata_material_section_and_main(self):
+        self.cli("update", "campus", "N001", "--title", "校历特征核验", "--status", "已完成",
+                 "--kind", "验证", "--repeat", "允许复现", "--add-ref", "run:R01", "--author", "Agent A")
+        node = self.http.store.read()["projects"][0]["nodes"][1]
+        self.assertEqual((node["title"], node["status"], node["kind"], node["repeat"]),
+                         ("校历特征核验", "已完成", "验证", "允许复现"))
+        self.assertEqual(node["refs"], [{"kind": "run", "id": "R01"}])
+        self.assertTrue(any(e["type"] == "状态" and "已完成" in e["text"] for e in node["events"]))
+        rev = self.http.store.read()["revision"]
+        self.assertIn("没有变化", self.cli("update", "campus", "N001", "--status", "已完成"))
+        self.assertEqual(self.http.store.read()["revision"], rev)
+
+        sample_file = self.http.store.root / "metrics.csv"
+        sample_file.write_bytes(b"day,mae\n1,94\n")
+        self.cli("material", "campus", "N001", "训练脚本", "--type", "代码", "--path", "src/train.py",
+                 "--note", "主入口", "--author", "Agent A")
+        self.cli("material", "campus", "N001", "误差明细", "--type", "产出", "--upload", str(sample_file),
+                 "--author", "Agent A")
+        node = self.http.store.read()["projects"][0]["nodes"][1]
+        self.assertEqual([m["id"] for m in node["materials"]], ["M01", "M02"])
+        self.assertTrue(node["materials"][1]["url"].startswith("/api/files/"))
+        self.assertIn("[M01]", self.cli("show", "campus", "N001"))
+
+        stream = io.TextIOWrapper(io.BytesIO("详细对比过程。\n".encode("utf-8")))
+        with stream, patch.object(record.sys, "stdin", stream):
+            self.cli("section", "campus", "N001", "对比分析", "--text", "-", "--ref", "run:R01",
+                     "--ref", "material:M01", "--author", "Agent A", "--reason", "补充分析章节")
+        self.cli("section", "campus", "N001", "对比分析（修订）", "--id", "S01",
+                 "--text", "更新后的对比过程。", "--author", "Agent B")
+        node = self.http.store.read()["projects"][0]["nodes"][1]
+        self.assertEqual(len(node["sections"]), 1)
+        self.assertEqual((node["sections"][0]["id"], node["sections"][0]["title"], node["sections"][0]["text"]),
+                         ("S01", "对比分析（修订）", "更新后的对比过程。"))
+        self.assertEqual(len(node["sections"][0]["refs"]), 2)
+
+        self.cli("main", "campus", "N000", "--author", "Agent B", "--reason", "回退主线复查立项")
+        project = self.http.store.read()["projects"][0]
+        self.assertEqual(project["mainId"], "N000")
+        self.assertTrue(any("主线终点从 N001 切换至 N000" in e["text"] for e in project["nodes"][0]["events"]))
+        rev = self.http.store.read()["revision"]
+        self.assertIn("主线未变化", self.cli("main", "campus", "N000"))
+        self.assertEqual(self.http.store.read()["revision"], rev)
+
+    def test_retryable_append_recovers_from_concurrent_revision_bump(self):
+        real_request = record.request
+        bumped = {"done": False}
+
+        def racy_request(port, state=None, **kwargs):
+            if state is not None and not bumped["done"]:
+                bumped["done"] = True
+                other = self.http.store.read()
+                other["projects"][0]["nodes"][0].setdefault("events", []).append({
+                    "id": "other-agent-event", "time": "2026-12-15T01:00:00Z",
+                    "type": "记录", "author": "Agent Other", "text": "并行记录",
+                })
+                self.http.store.save(other)
+            return real_request(port, state, **kwargs)
+
+        with patch.object(record, "request", side_effect=racy_request):
+            self.cli("note", "campus", "N001", "我的观察", "--author", "Agent Self")
+        nodes = self.http.store.read()["projects"][0]["nodes"]
+        self.assertTrue(any(e.get("text") == "并行记录" for e in nodes[0].get("events", [])))
+        self.assertTrue(any(e.get("text") == "我的观察" for e in nodes[1].get("events", [])))
+
+    def test_context_pack_surgical_show_and_outcome(self):
+        self.cli("branch", "campus", "气象对照", "--parent", "N000", "--author", "Agent B", "--background", "检验温度")
+        self.cli("branch", "campus", "跨年验证", "--parent", "N001", "--author", "Agent C", "--background", "2025年数据")
+        self.cli("update", "campus", "N001", "--summary", "校历改善6%", "--outcome", "支持假设", "--author", "Agent A")
+        self.cli("section", "campus", "N001", "误差拆解", "--text", "逐月拆解误差的完整正文段落，包含细节甲乙丙。", "--author", "Agent A")
+        convo = self.http.store.root / "long_chat.md"
+        convo.write_text("超长原始对话内容_NEVER_DUMP_IN_CONTEXT", encoding="utf-8")
+        self.cli("conversation", "campus", "N001", "--file", str(convo), "--author", "我与 Agent")
+
+        # Project-level context pack: compact tree + active stale run + no raw transcript.
+        proj_ctx = self.cli("context", "campus")
+        for token in ("NodeFlow 上下文", "全项目运行中", "请核实状态", "N000", "N001", "N002", "N003", "支持假设"):
+            self.assertIn(token, proj_ctx)
+        self.assertNotIn("NEVER_DUMP_IN_CONTEXT", proj_ctx)
+
+        # Node-level context pack: lineage + sibling/child + section excerpt (not full body) + quick commands.
+        node_ctx = self.cli("context", "campus", "N001")
+        for token in ("沿途脉络", "N000", "相邻分支", "同级 N002", "子节点 N003", "当前节点 N001",
+                      "结论: 支持假设", "误差拆解", "归档对话: 1 场", "快捷写回命令"):
+            self.assertIn(token, node_ctx)
+        self.assertNotIn("NEVER_DUMP_IN_CONTEXT", node_ctx)
+
+        # JSON output works cleanly.
+        import json
+        parsed = json.loads(self.cli("context", "campus", "N001", "--json"))
+        self.assertEqual(parsed["node"]["id"], "N001")
+        self.assertEqual(parsed["node"]["outcome"], "支持假设")
+
+        # Surgical show --section and --run return just that piece.
+        sec_out = self.cli("show", "campus", "N001", "--section", "S01")
+        self.assertIn("逐月拆解误差的完整正文段落", sec_out)
+        self.assertNotIn("对话索引", sec_out)
+        run_out = self.cli("show", "campus", "N001", "--run", "R01")
+        self.assertIn("加入校历", run_out)
+        self.assertIn("请核实状态", run_out)
+        self.cli("show", "campus", "N001", "--section", "S99", expected=1)
+        self.cli("show", "campus", "N001", "--run", "R99", expected=1)
+
+        # Clearing outcome with --outcome 无 works.
+        self.cli("update", "campus", "N001", "--outcome", "无", "--author", "Agent A")
+        self.assertNotIn("outcome", self.http.store.read()["projects"][0]["nodes"][1])
+
 
 if __name__ == "__main__":
     unittest.main()

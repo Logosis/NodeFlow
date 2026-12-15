@@ -18,7 +18,7 @@ export function exampleProject() {
   return {
     id: 'example', title: '短期用电量预测', sample: true,
     question: '引入校历信息，能否让次日用电量预测误差降低 5%？',
-    mainId: 'N003', review: { human: true, agents: 0 }, proposals: [],
+    mainId: 'N003', review: { human: false, agents: 0 }, proposals: [],
     createdAt: at('01T09:00'), updatedAt: at('09T16:40'),
     nodes: [
       {
