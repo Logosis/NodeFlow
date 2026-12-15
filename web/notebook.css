@@ -1,0 +1,271 @@
+/* Workspace and project tree */
+#topbar { height:60px; padding:0 20px; gap:12px }
+#library { display:flex; flex-direction:column; width:clamp(214px,18vw,280px); flex:none; padding:15px 13px 12px;
+  border-right:1px solid var(--line); background:#f8faf9; overflow:hidden }
+#library header { padding-left:9px; margin-bottom:11px; font-size:14px }
+#library .new-project { margin-inline:5px; color:var(--accent); background:white; border-color:#d9e6e0; font-weight:600 }
+#library .new-project:hover { background:#eff8f4; border-color:#a5cabc }
+.needs-review { color:#a76713 }
+#libraryShade,[data-action="show-library"],.comment-toggle,[data-action="hide-feedback"] { display:none }
+.nav-scroll { margin:17px 0; overflow:auto; flex:1; min-height:0; scrollbar-width:thin }
+.nav-project,.nav-node,.nav-utility { width:100%; height:37px; padding:0 9px; color:#47564f; font-size:13px; border-radius:7px; text-align:left }
+.project-row { display:flex; align-items:center; margin:3px 0; border-radius:7px }
+.nav-project { flex:1; min-width:0; font-weight:500; gap:7px; padding:0 4px 0 6px; font-size:13.5px }
+.project-row .tool { flex:none; width:30px; height:30px; color:#81928b; margin-right:3px }
+.project-row .tool .icon { width:15px; height:15px }
+.project-row .tool:is(:hover,:focus-visible) { color:#b53a35; background:#fcebe9 }
+#dialog.delete-project .primary { background:#bb3d36; border-color:#bb3d36 }
+#dialog.delete-project .primary:hover { background:#a8342e }
+@media(pointer:coarse) {
+  .project-row .tool { width:40px; height:40px; margin:0 }
+}
+.nav-project>.icon:first-child { color:#87948d }
+.project-row.active,.project-row:hover,.nav-node:hover,.nav-utility:hover { background:#eaf0ed; color:#1b4537 }
+.nav-project span,.nav-node span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1 }
+#library ul { padding:0 0 0 9px; margin:0 0 0 12px; border-left:1px solid #d9e2dd; list-style:none }
+#library .nav-tree { margin-bottom:13px }
+.nav-node { height:34px; gap:9px; padding-left:10px; margin:1px 0 }
+.nav-node[aria-current] { background:#def1e9; color:#066649; font-weight:600 }
+.nav-node i { width:7px; height:7px; border-radius:50%; flex:none; background:var(--hue) }
+.nav-node i.slate { background:none; border:1px solid #96a7a0 }
+#library footer { padding-top:10px; border-top:1px solid var(--line) }
+.nav-utility { display:flex; align-items:center; gap:10px; color:#65736d }
+.home #canvas { background:white; outline:none }
+.preview-open { margin:22px 0 17px }
+.preview-open>.btn { flex:1 }
+.reading #stage { display:none }
+body.reading #workspace #inspector { display:flex; flex:1; min-width:0; flex-direction:row; position:static; inset:auto; border:0; box-shadow:none; z-index:1 }
+
+/* Exploration notes */
+.book-pane { flex:1; min-width:0; overflow-y:auto; overflow-wrap:anywhere; scrollbar-gutter:stable }
+.book-page { box-sizing:content-box; max-width:814px; margin:auto; padding:26px clamp(28px,3.9vw,70px) 48px }
+.book-line { color:var(--mute); font-size:13px }
+.book-line>.tool+.tool { margin-left:-5px }
+.book-origin,.book-link,.write-summary,.book-refs button { display:flex; align-items:center; gap:6px }
+.book-origin { font-size:13px; white-space:nowrap }
+.book-origin:hover,.write-summary:hover { color:var(--accent) }
+.book-title { margin-bottom:23px }
+.book-heading { margin-top:24px; gap:12px; flex-wrap:wrap }
+.book-heading h1 { font-size:clamp(22px,1.95vw,30px); font-weight:650; line-height:1.4; letter-spacing:-.025em; flex:1 1 170px }
+.editable-name { text-align:left; line-height:inherit; letter-spacing:inherit; overflow-wrap:anywhere }
+.editable-name .icon { color:#85958d; vertical-align:baseline; margin-left:3px }
+.editable-name:hover,.editable-name:hover .icon { color:var(--accent) }
+.book-heading .symbol { width:40px; height:40px; border-radius:11px }
+.node-commands { flex-wrap:wrap }
+.agent-actions { display:inline-flex; align-items:center; flex:none; border-radius:9px; background:var(--accent); box-shadow:0 2px 4px #10664b12 }
+.agent-actions .btn.primary { padding:0 12px 0 15px; height:36px; color:white; font-weight:550; border-radius:9px 0 0 9px }
+.agent-actions .tool { height:36px; width:31px; color:white; position:relative; border-radius:0 9px 9px 0 }
+.agent-actions .tool:before { content:""; height:16px; position:absolute; left:0; width:1px; background:#ffffff50 }
+.agent-actions .tool:hover { background:#056347 }
+.agent-actions .tool svg { width:15px }
+.file-add { margin-top:16px }
+.book-text,.book-logs p,.comment p { white-space:pre-wrap; line-height:1.82; overflow-wrap:anywhere; font-size:15px; color:#34423d; margin-top:7px }
+.book-draft { background:#fff7e6; color:#815723; padding:10px 14px; border-radius:8px; margin-bottom:14px }
+.abstract { background:#f1faf6; border:1px solid #def0e7; border-radius:12px; padding:18px 21px 20px }
+.abstract h2 { font-size:15px; color:#09694f }
+.part { margin-top:26px }
+.part+.part { padding-top:22px; border-top:1px solid var(--line) }
+.part h2 { font-size:17px; font-weight:620 }
+.part .tool,.abstract .tool { width:24px; height:24px; color:#87968e }
+.part .tool .icon,.abstract .tool .icon { width:15px }
+.part .text-btn { color:#5c766b; padding:0 5px; height:28px; font-size:12px }
+@media(hover:hover) {
+  .part .tool,.abstract .tool,.editable-name .icon { opacity:0; transition:opacity .15s }
+  .part:hover .tool,.part:focus-within .tool,.abstract:hover .tool,.abstract:focus-within .tool,
+  .editable-name:hover .icon,.editable-name:focus-visible .icon { opacity:1 }
+}
+.book-meta { margin-top:8px }
+.book-meta summary { font-size:12px; color:#78867e }
+.book-meta p { font-size:13px }
+.write-summary { margin:25px 0 4px; padding:7px 0; font-size:14px; color:#65766f }
+.book-subheading { font-size:20px; line-height:1.6; margin:0 0 16px }
+.book-subheading [data-action=down] svg { transform:rotate(180deg) }
+.book-refs,.record-links { display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin-top:12px }
+.book-refs button,.book-link { border-radius:6px; padding:5px 9px; font-size:12px; color:#22634e; background:#e1f1ea; text-align:left }
+.book-refs button:hover,.book-link:hover,.child-link:hover { background:#dbefe6; color:#09674c }
+.record-links .book-link { font-size:13px; color:#52605a; padding:6px 10px; background:#f3f6f5 }
+.record-links .book-link:hover { background:#e7efeb }
+.chapters:not(:empty) { margin-top:11px }
+.chapters .book-link { padding:6px 0; color:var(--accent); background:none; font-size:14px }
+.chapters .book-link:hover { text-decoration:underline }
+.child-link { text-align:left; font-size:14px; gap:8px; padding:9px; margin-top:6px; border-radius:7px; width:100% }
+.child-link .icon { color:var(--accent) }
+.book-page #composer { margin:10px 0 20px; padding:14px 16px }
+.book-page #composer textarea { min-height:60px }
+.book-page #composer .send:not(:disabled) { background:var(--accent) }
+.book-page #composer .send:disabled { background:#e0ebe6; color:#6f9183 }
+.book-footer { color:#8b9792; font-size:12px; margin-top:27px; text-align:right }
+.run-card { position:relative }
+.run-card>.compact { position:absolute; bottom:12px; right:12px }
+.run-card:has(.compact) .record { padding-bottom:47px }
+.btn.compact { font-size:12px; height:30px; padding:0 10px; gap:5px }
+.btn.compact .icon { width:15px }
+.book-logs>details { padding:16px 0; border-bottom:1px solid var(--line) }
+.research-bar { margin-top:17px; font-size:13px; gap:8px 16px; color:var(--mute); flex-wrap:wrap }
+.research-bar .book-origin { flex:none; height:25px }
+.research-bar .book-origin svg { width:15px }
+.research-bar small { min-width:0; max-width:25%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.stale { color:#875012; background:#fff0cf; border-radius:6px; font-size:12px; font-weight:500; padding:4px 7px; gap:4px }
+.stale:hover { background:#ffe9b7 }
+.version-entry { display:flex; width:100%; text-align:left; gap:14px; align-items:center; padding:16px 10px; border-top:1px solid var(--line) }
+.version-entry:hover { background:var(--soft) }
+.version-entry .num { min-width:30px; color:var(--accent) }
+.version-entry>span:nth-child(2) { flex:1; overflow-wrap:anywhere }
+.version-entry b { font-weight:550 }
+.version-entry small { margin-top:5px }
+.version-entry .latest { font-size:12px; color:var(--accent); background:#e1f1ea; border-radius:6px; padding:4px 8px }
+.version-preview section,.version-preview details { margin-top:18px }
+.version-preview .was,.version-preview .became { border-radius:6px; padding:10px 14px; font-size:14px }
+.version-preview .was { background:#fcf1ec }
+.version-preview .became { background:#eaf7f0 }
+.version-preview .was small { color:#9a593c }
+.version-preview .became small { color:var(--accent) }
+.conversation-row { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:14px; align-items:center;
+  padding:15px 9px; text-align:left; width:100%; border-bottom:1px solid var(--line) }
+.conversation-row:focus,.conversation-row:hover { background:var(--soft) }
+.conversation-row b { font-size:15px; font-weight:600 }
+.conversation-row small { margin-top:4px }
+.conversation-note { display:block; margin-top:8px; color:#53615a }
+.book-subheading h2 { font-size:20px }
+.book-logs h3 { font-size:15px; margin-top:20px }
+.book-logs>details>summary { font-size:14px }
+.book-logs time { margin-left:10px }
+.book-logs summary span { display:block; color:#53615a; margin:6px 0 0 15px; font-weight:400 }
+.book-logs details[open]>summary span { display:none }
+.book-logs p { font-size:14px; word-break:break-word }
+.book-logs details details { margin:12px 0 0 }
+.citation-picker>div { margin-top:10px; max-height:195px; overflow:auto }
+.citation-picker .tick { padding:8px 5px; line-height:1.6; overflow-wrap:anywhere }
+.citation-picker .tick input { flex-shrink:0 }
+.citation-picker .tick:hover { background:var(--soft) }
+#dialog.writing-note { width:min(650px,94vw) }
+#dialog.writing-note textarea { line-height:1.8 }
+
+/* Paths are plain, selectable text. Only the app's own README is previewed. */
+.node-locations { border-top:1px solid var(--line); margin-top:30px; padding-top:18px }
+.first-note { display:grid; justify-items:center; padding:44px 14px 38px; margin-bottom:20px; text-align:center;
+  background:linear-gradient(125deg,#f2faf6,#fafcfc); border-radius:14px; border:1px solid #e6f1eb }
+.paper-mark { display:grid; place-items:center; position:relative; margin-bottom:19px; color:var(--accent);
+  width:52px; height:58px; border-radius:11px; border:1px solid #c3e5d5; background:white;
+  transform:rotate(-8deg); box-shadow:5px 5px 0 #dcf2e6 }
+.paper-mark svg+svg { position:absolute; width:30px; height:30px; padding:6px; color:white; background:#339976;
+  border-radius:50%; bottom:-5px; right:-11px; transform:rotate(8deg) }
+.first-note h2 { color:#30473e; font-size:17px; font-weight:600 }
+.first-note p { margin-top:7px; color:#64766f; font-size:13px; line-height:1.8 }
+.outline+.node-locations { margin-top:18px }
+.outline[open] summary:first-child { margin-bottom:10px }
+.node-locations summary { color:#67756f; width:fit-content }
+.node-locations summary:hover { color:var(--accent) }
+.path-preview { margin:14px 0 19px }
+.file-page>.flex { margin-bottom:12px }
+.path-row { display:grid; grid-template-columns: minmax(96px,19%) minmax(0,1fr) 30px;
+  align-items:center; column-gap:12px; padding:9px 0; border-bottom:1px solid var(--line) }
+.path-preview .path-row { border:none; padding:1px 0; grid-template-columns:106px minmax(0,1fr) 27px; column-gap:8px }
+.path-label { display:flex; gap:7px; align-items:center; font-size:13px; color:#4d655a; overflow-wrap:anywhere }
+.path-row[data-kind=readme] .path-label { font-weight:600; color:var(--accent) }
+.path-row code,.readme-preview pre { font:12.5px/1.55 Consolas,"Microsoft YaHei UI",monospace; color:#50615a;
+  overflow-wrap:anywhere; white-space:pre-wrap; user-select:text }
+.path-row .tool { width:27px; height:27px; color:#74857c }
+.path-row .tool svg { width:15px }
+.path-row .tool:hover { color:var(--accent) }
+.more-files { margin:5px 0 0 110px; font-size:12px; color:var(--accent) }
+.file-page h2 { font-size:20px }
+.file-page>.tip { font-size:13px; margin:7px 0 14px; line-height:1.8 }
+.path-group { margin-top:26px }
+.path-group h3 { font-size:15px; margin-bottom:5px }
+.readme-preview { margin-top:10px }
+.readme-preview summary { font-size:13px; color:var(--accent) }
+.readme-preview pre { background:#f3f7f5; padding:16px; border-radius:8px; max-height:55vh; overflow:auto; margin:10px 0 }
+.file-error,.no-paths { color:#6c7973; font-size:13px; padding:14px 0; line-height:1.7 }
+.file-error { color:#934124 }
+
+/* Thread and verification results */
+#feedback { width:clamp(302px,23vw,388px); flex:none; display:flex; flex-direction:column; background:#fbfcfc;
+  border-left:1px solid var(--line); overflow-wrap:anywhere }
+#feedback header { padding:23px 20px 17px; flex:none; border-bottom:1px solid var(--line) }
+#feedback h2 { font-size:16px }
+.comment-count { background:#e7efeb; color:#4e685c; font-size:12px; border-radius:8px; padding:1px 7px }
+#thread { flex:1; min-height:0; overflow:auto; scrollbar-width:thin; padding:0 20px }
+.comment { padding:19px 0 15px; outline:none }
+.comment+.comment { border-top:1px solid var(--line) }
+.comment:focus { background:#edf7f1; box-shadow:0 0 0 8px #edf7f1; border-radius:5px }
+.comment b { font-size:13.5px; font-weight:600 }
+.comment time { font-size:11.5px }
+.comment p { font-size:14px; line-height:1.72; margin-top:10px }
+.initial { display:grid; place-items:center; border-radius:50%; width:27px; height:27px; flex:none;
+  background:#daf0e6; color:#156648; text-transform:uppercase; font-weight:600; font-size:13px }
+.tone1 { background:#e8e5fb; color:#6250a8 }
+.tone2 { background:#f9ebd7; color:#b46b19 }
+.tone3 { background:#e2edfa; color:#3663a3 }
+.quotation { margin-top:11px; font-size:12px; color:#64756b; background:#f0f3f1; padding:6px 9px; border-left:2px solid #b8c9c0; text-align:left }
+.reply { margin-top:7px; font-size:12px; padding:2px 0; color:var(--accent) }
+.reply:hover { text-decoration:underline }
+.verification { padding:10px 12px; background:#eff6f3; border-radius:8px; margin-top:10px; font-size:12px; color:#175f48 }
+.verification button { width:100%; display:flex; align-items:center; gap:7px; padding-top:6px; text-align:left }
+.verification button>span:nth-child(2) { flex:1 }
+.verification button:hover { text-decoration:underline }
+.no-comments { text-align:center; padding:clamp(45px,13vh,155px) 0 22px; font-size:13px; line-height:1.8; color:#7c8982 }
+.no-comments strong { display:block; margin:10px 0 5px; color:#71817a; font-size:13px; font-weight:400 }
+.no-comments .icon { width:46px; height:46px; padding:12px; color:#7f9c91; background:#eff5f2; border-radius:50% }
+#commentForm { margin:15px; border:1px solid #d7e0db; border-radius:11px; background:white; padding:12px; box-shadow:0 2px 5px #0f312007 }
+#commentForm:focus-within { border-color:#5bae95; box-shadow:0 0 0 3px #edf9f3 }
+#commentForm textarea { display:block; padding:0; border:0; box-shadow:none; resize:vertical; max-height:30vh; line-height:1.65 }
+#commentForm label { display:flex; flex-direction:row; align-items:center; flex:1; min-width:0; gap:8px; font-size:12px; color:var(--mute); white-space:nowrap }
+#commentForm input { color:#34473e; width:100%; max-width:118px; padding:4px 8px; font-size:13px; border-radius:6px; border-color:var(--line) }
+#commentForm .btn { height:31px; font-size:13px }
+#commentForm .primary { color:var(--accent); border-color:#d0e8de; background:#e7f6ef }
+#commentForm .primary:hover { background:#d4ede2 }
+#commentForm .flex:last-child { margin-top:9px }
+.replying { margin-bottom:10px; color:var(--accent); background:#eef6f2; padding-left:8px; border-radius:7px; font-size:12px }
+.replying span { flex:1 }
+@media(max-width:1200px) {
+  body:not(.reading) #inspector { display:none }
+  .book-page { padding-inline:26px }
+  .book-heading { gap:9px }
+  .book-heading .symbol { width:34px; height:34px }
+}
+@media(max-width:1040px) {
+  #feedback { display:none; position:absolute; inset:0 0 0 auto; z-index:4; width:min(385px,100%); box-shadow:-14px 0 25px #20392910 }
+  #workspace { position:relative }
+  .feedback-open #feedback,.comment-toggle,[data-action="hide-feedback"] { display:flex }
+  #feedback header { padding:15px 18px }
+}
+@media(max-width:875px) {
+  #topbar { gap:6px; padding:0 12px }
+  body:not(.home) #library { display:none; position:absolute; inset:0 auto 0 0; width:265px; max-width:90vw; z-index:6 }
+  .home #library { width:100% }
+  .home #stage { display:none }
+  .home #topbar .brand { font-size:19px; gap:9px }
+  body.library-open:not(.home) #library,body:not(.home) [data-action="show-library"] { display:flex }
+  .library-open #libraryShade { display:block; background:#17332935; position:absolute; inset:0; z-index:5 }
+}
+@media(max-width:620px) {
+  #nodeFiles .path-row { grid-template-columns:minmax(0,1fr) 28px; gap:2px 8px; padding:7px 0 }
+  #nodeFiles .path-row code { grid-column:1; grid-row:2 }
+  #nodeFiles .path-row .tool { grid-column:2; grid-row:1 / span 2 }
+  .more-files { margin-left:0 }
+  .book-heading .btn { height:32px; font-size:12px; padding-inline:10px }
+  #feedback { width:100% }
+  .feedback-open #notice { bottom:auto; top:65px }
+  .book-page { padding:14px 17px 34px }
+  .book-pane { scrollbar-gutter:auto }
+  .agent-actions .btn.primary,.comment-toggle { padding:0 11px; font-size:12px; height:34px }
+  .agent-actions .tool { height:34px }
+  .research-bar { gap:6px 9px; margin-top:12px }
+  .research-bar .book-origin { font-size:12px; gap:4px }
+  .research-bar small { display:none }
+  .book-heading h1 { font-size:21px }
+  .book-heading>div { width:100%; justify-content:space-between }
+  .book-line { gap:5px; font-size:12px; flex-wrap:wrap }
+  .book-line .tool { width:28px }
+  .book-title { margin-bottom:18px }
+  .book-page #composer small { display:none }
+  .book-page .section-actions { flex-wrap:wrap }
+  .book-page .section-actions .btn { padding-inline:10px }
+  .part { margin-top:16px }
+  .part+.part { padding-top:16px }
+  .abstract { padding:12px 15px }
+  .record-links { gap:4px }
+  .record-links .book-link { padding:5px 7px; gap:4px; font-size:12px }
+  .record-links .book-link svg { width:13px }
+}

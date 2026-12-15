@@ -1,5 +1,7 @@
 import { $, escape as e, badge, icon, attrs, kinds, symbol, mainPath, stamp, tool, button } from './ui.js'
 
+import { canBranch,summaryOf } from './node-data.js'
+
 let W,H
 const canvas=$('#canvas')
 let positions, plane, zoom=1, tx=0, ty=0, drag=null, shown=null, centered=true
@@ -59,10 +61,10 @@ function card({node:n,x,y},active) {
         <span class="node-titles"><span class="num">${e(n.id)}</span><strong>${e(n.title)}</strong></span>
       </span>
       <span class="node-foot">${badge(n.status)}
-        <span class="counts" title="运行 · 材料">${icon('Play',13)}${count} ${icon('Paperclip',14)}${n.materials.length}</span>
+        <span class="counts" title="运行 · 评论">${icon('Play',13)}${count} ${icon('MessageSquare',14)}${n.comments?.length||0}</span>
       </span>
     </button>
-    <button class="add-child" title="从此节点分叉" aria-label="从 ${e(n.id)} 新建节点" data-action="add-child" ${attrs(n.id)}>${icon('Plus',15)}</button>
+    ${canBranch(n)?`<button class="add-child" title="从此节点分叉" aria-label="从 ${e(n.id)} 新建节点" data-action="add-child" ${attrs(n.id)}>${icon('Plus',15)}</button>`:''}
   </div>`
 }
 function redraw() {
@@ -100,6 +102,13 @@ export function focus(id) {
   redraw()
 }
 let lastDraw
+export function clearTree() {
+  plane=positions=lastDraw=shown=drag=null
+  canvas.className='welcome'
+  canvas.style.backgroundPosition=''
+  $('#tools').innerHTML=$('#navigator').innerHTML=''
+}
+
 export function drawTree(project,current,view,onlyMain,reset=false) {
   lastDraw={project,current,view,onlyMain}
   const path=mainPath(project)
@@ -108,7 +117,7 @@ export function drawTree(project,current,view,onlyMain,reset=false) {
   const before=shown
   shown=key
   $('#tools').innerHTML=`<div class="switch">
-    ${button('tree','Network','科研树',view==='tree'?'active':'')}
+    ${button('tree','Network','探索树',view==='tree'?'active':'')}
     ${button('list','List','列表',view==='list'?'active':'')}
     </div><div class="view-options">
     ${project.proposals?.length ? button('proposals','ListChecks','待评审 '+project.proposals.length,'btn pending') : ''}
@@ -119,8 +128,8 @@ export function drawTree(project,current,view,onlyMain,reset=false) {
   if(view==='list') {
     canvas.innerHTML=`<div class="rows">${nodes.map(n=>`<button class="node-row ${n.id===current?'chosen':''}" data-action="select" ${attrs(n.id)}>
       ${symbol(kinds[n.kind]||kinds.实验)}<span class="row-info"><b><span class="num">${e(n.id)}</span> ${e(n.title)}</b>
-      <small>${e(n.conclusion||n.goal||'暂无摘要')}</small></span>
-      <small>${n.runs.length} 次运行</small> ${badge(n.status)}
+      <small>${e(summaryOf(n)||n.goal||'暂无摘要')}</small></span>
+        <small>${n.runs.length} 次运行 · ${n.comments?.length||0} 条评论</small> ${badge(n.status)}
       <small>${stamp(n.updatedAt)}</small></button>`).join('')}</div>`
     return
   }

@@ -1,11 +1,17 @@
 import { $, icon, escape as e, button, tool, attrs, badge, notes, kinds, symbol, mainPath,
   uid, now, sequence, day, clock, statuses, localInput } from './ui.js'
-import { drawTree, scale, fit, actual, focus } from './tree.js'
-import { inspect, empty } from './panel.js'
+import { drawTree, clearTree, scale, fit, actual, focus } from './tree.js'
+import { library, projectLabel } from './library.js'
+import { appendComment, verificationFields, newRunId } from './feedback.js'
+import { inspect, empty, fileAccess, fields, valueOfField } from './panel.js'
 import * as forms from './forms.js'
 import { exampleProject } from './example.js'
+import { summaryOf, setField, isFrozen, canBranch, referencedBy, moveChapter, messages, sources, nextNote, runTemplate, sameSource, excerpt } from './node-data.js'
+import { readConversations } from './conversations.js'
+import { nodeHistory, versionPreview } from './versions.js'
+import { showFiles, copyLocation } from './node-files.js'
 
-let state, pid, nid, view='tree', tab='timeline', onlyMain=false
+let state, pid, nid, view='tree', tab='summary', reading=false, onlyMain=false
 let writing=false, timer, submitEditor=null, removeRecord=null
 const modal=$('#dialog'), pop=$('#pop')
 const project=()=>state.projects.find(p=>p.id===pid)
@@ -26,18 +32,19 @@ function toast(text,fail=false) {
 async function request(path,options={}) {
   const response=await fetch(path,options)
   const data=await response.json()
-  if(!response.ok) throw new Error(data.error||'读取失败，请检查本地服务')
+  if(!response.ok) throw Object.assign(new Error(data.error||'读取失败，请检查本地服务'),{status:response.status})
   return data
 }
 
 // Always compose an edit on a copy. A failed write leaves the current view and form intact.
-async function save(change,message='已保存') {
+async function save(change,message='已保存',{touchProject=true}={}) {
   if(writing) return
   const copy=structuredClone(state)
   const p=copy.projects.find(i=>i.id===pid)
   const n=p?.nodes.find(i=>i.id===nid)
-  if(p) p.updatedAt=now()
+  if(p&&touchProject) p.updatedAt=now()
   const after=change(p,n,copy)
+  if(n && n.updatedAt!==node()?.updatedAt) n._edit??={author:'我'}
   writing=true
   document.body.classList.add('saving')
   try {
@@ -46,7 +53,7 @@ async function save(change,message='已保存') {
     closeModal()
     if(typeof after==='function') after()
     render()
-    toast(result.warning||message,!!result.warning)
+    if(result.warning||message) toast(result.warning||message,!!result.warning)
   } finally {
     writing=false
     document.body.classList.remove('saving')
@@ -58,45 +65,115 @@ function chooseProject(id,item) {
   nid=p?.nodes.find(n=>n.id===item)?.id || p?.mainId
   view='tree'
   onlyMain=false
-  tab='timeline'
-  document.body.classList.remove('show-panel')
+  tab='summary'
+  reading=false
+  document.body.classList.remove('show-panel','library-open','feedback-open')
 }
-function select(id,next='timeline',locate=false) {
+function select(id,next,locate=false) {
   if(!project().nodes.some(n=>n.id===id)) return
   if(onlyMain&&!mainPath(project()).has(id)) onlyMain=false
+  if(nid!==id) document.body.classList.remove('feedback-open')
+  document.body.classList.remove('library-open')
   nid=id
-  tab=next
+  tab=next||'summary'
+  reading=true
   document.body.classList.add('show-panel')
   render()
   if(locate && view==='tree') focus(id)
 }
 function render() {
   const p=project(), n=node()
-  localStorage.setItem('nodeflow.last',JSON.stringify({pid,nid}))
+  const route=new URLSearchParams()
+  if(p) route.set('project',p.id)
+  if(n&&reading) route.set('node',nid)
+  history.replaceState(null,'',location.pathname+(p?'#'+route:''))
+  const shelf=$('#library')
+  const previousScroll=$('.nav-scroll')?.scrollTop||0
+  shelf.innerHTML=library(state.projects,pid,nid)
+  $('.nav-scroll').scrollTop=previousScroll
+  $('.nav-node[aria-current]')?.scrollIntoView({block:'nearest'})
+  document.body.classList.toggle('home',!p)
   document.title=p?`${p.title} · NodeFlow`:'NodeFlow'
-  document.body.classList.toggle('blank',!p)
-  $('#topbar').innerHTML=`<div class="brand"><img src="./mark.svg" width="33" height="33" alt="">NodeFlow</div>
-    <span class="divider"></span>
-    <button class="project-select" data-action="projects" aria-label="切换项目">
-      ${icon('Folder',18)}<span>${e(p?.title||'我的项目')}</span>${icon('ChevronDown',15)}
-    </button>${p?.sample?'<span class="sample">示例</span>':''}
+  document.body.classList.toggle('blank',!n)
+  document.body.classList.toggle('reading',!!n&&reading)
+  $('#topbar').innerHTML=`${tool('show-library','Folder','项目列表')}
+    <button class="brand" data-action="home"><img src="./mark.svg" width="31" height="31" alt="">NodeFlow</button>
+    ${p?`<span class="divider"></span>
+    <button class="project-select" data-action="return-tree" aria-label="查看探索树">
+      ${icon('Network',17)}<span>${e(p.title)}</span>
+    </button>${p.sample?'<span class="sample">示例</span>':''}`:''}
     <span class="spacer"></span>
     ${p?`<button class="search" data-action="search" aria-label="搜索节点">${icon('Search',16)}<span>搜索节点</span><kbd>Ctrl K</kbd></button>
       <button class="saved" data-action="sync" title="已保存到本机，点击检查其他窗口或命令行的更新">${icon('HardDrive',17)}本地已保存</button>
       ${tool('actions','Ellipsis','项目操作')}
-      ${button('branch','Plus','新建节点','btn primary')}`:button('new-project','Plus','新建项目','btn primary')}`
-  if(!p) {
-    $('#tools').innerHTML=$('#navigator').innerHTML=$('#inspector').innerHTML=''
-    $('#canvas').className='welcome'
-    $('#canvas').innerHTML=`<div>${icon('Network',44)}<h1>开始一项研究</h1>
-       <p>从一个想弄清楚的问题开始，逐步记录每一次实验。</p>
-       ${button('new-project','Plus','新建项目','btn primary')} ${button('example','','查看示例')}</div>`
+      ${n&&!reading&&canBranch(n)?button('branch','GitBranch','延伸探索','btn primary'):''}`:''}`
+  const panel=$('#inspector')
+  const page=JSON.stringify([pid,nid,reading,tab])
+  const scroll=panel.dataset.page===page?$('#details')?.scrollTop:0
+  const feedScroll=panel.dataset.node===draftKey()?$('#thread')?.scrollTop:undefined
+  panel.dataset.page=page
+  panel.dataset.node=draftKey()
+  if(!n) {
+    clearTree()
+    $('#inspector').innerHTML=''
+    $('#canvas').innerHTML=p?`<div class="empty-project">
+       ${symbol(kinds.探索,26)}<h1>还没有节点</h1>
+       ${button('create-root','Plus','新建节点','btn primary')}</div>`:
+      ''
     return
   }
-  drawTree(p,nid,view,onlyMain)
-  $('#inspector').innerHTML=inspect(p,n,tab,draft())
+  if(reading) clearTree()
+  else drawTree(p,nid,view,onlyMain)
+  panel.innerHTML=inspect(p,n,tab,draft(),reading,commentDraft())
+  if($('#nodeFiles')) loadFiles(n)
+  $('#details').scrollTop=scroll||0
+  const thread=$('#thread')
+  if(thread) thread.scrollTop=feedScroll??thread.scrollHeight
 }
 
+// An older response must never populate a different node's file list.
+const fileCache=new WeakMap()
+const nodeFiles=(projectId,nodeId)=>request('/api/node-path?'+new URLSearchParams({project:projectId,node:nodeId}))
+async function loadFiles(n,refresh=false) {
+  const container=$('#nodeFiles')
+  if(!container) return
+  try {
+    if(refresh || !fileCache.has(n)) {
+      fileCache.set(n,nodeFiles(pid,n.id))
+    }
+    const files=await fileCache.get(n)
+    if(container.isConnected) showFiles(container,files,tab==='files')
+  } catch(error) {
+    fileCache.delete(n)
+    if(container.isConnected) container.innerHTML=`<div class="file-error">${e(error.message)} ${button('refresh-files','RefreshCw','重试','btn compact')}</div>`
+  }
+}
+async function copyAgentText(text,pathOnly=false) {
+  try {
+    await navigator.clipboard.writeText(text)
+    closeModal()
+    toast(pathOnly?'已复制 README.md 路径':'已复制节点地址和说明，可粘贴到 Agent 对话')
+  } catch {
+    previewAgentText(text,pathOnly,true)
+  }
+}
+function previewAgentText(text,pathOnly=false,manual=false) {
+  const content=`<textarea readonly aria-label="复制内容" rows="${pathOnly?3:10}">${e(text)}</textarea>`
+  dialog(pathOnly?'节点路径':'复制给 Agent',content+(manual?'<p class="tip">已选中内容，请按 Ctrl+C 复制。</p>':''),
+    manual?'完成':'复制',()=>manual?closeModal():copyAgentText(text,pathOnly),{size:'writing-note'})
+  if(manual) $('#editor textarea').select()
+}
+async function handoff(mode) {
+  // Read again at copy time in case a collaborator just updated the node.
+  const projectId=pid,nodeId=nid
+  const info=await nodeFiles(projectId,nodeId)
+  if(pid!==projectId||nid!==nodeId||modal.open) return
+  const pathOnly=mode==='path'
+  const text=pathOnly?info.files.find(f=>f.kind==='readme')?.path:info.handoff
+  if(!text) throw Error('未找到交接说明，请检查本机服务版本')
+  if(mode==='preview') return previewAgentText(text)
+  return copyAgentText(text,pathOnly)
+}
 function menu(target,content) {
   pop.innerHTML=content
   pop.className='shown'
@@ -135,27 +212,58 @@ function projectEditor(edit) {
   const value=edit?project():undefined
   const initial=forms.projectFields(value)
   dialog(edit?'项目设置':'新建项目',initial,edit?'保存设置':'创建项目',data=>{
-    const title=data.title,question=data.question
-    const review={human:!!data.human,agents:Number(data.agents)}
-    if(!review.human&&!review.agents) throw Error('请保留至少一项评审要求')
+    const title=data.title,question=edit?(data.question??value.question):''
+    const review=edit?{human:!!data.human,agents:Number(data.agents)}:{human:true,agents:0}
+    if(edit&&!review.human&&!review.agents) throw Error('请保留至少一项评审要求')
     if(!title) throw Error('请填写项目名称')
     return save((p,n,db)=>{
       if(edit) {
-        const root=p.nodes.find(r=>!r.parent)
-        if(root.goal===p.question) root.goal=question
         Object.assign(p,{title,question,review})
       } else {
         const id=uid(), createdAt=now()
-        const root={id:'N000',kind:'立项',title:'立项研究',goal:question,parent:null,method:'',conclusion:'',next:'',reason:'',
-          status:'进行中',repeat:'允许并行',createdAt,updatedAt:createdAt,events:[],runs:[],materials:[]}
-        db.projects.unshift({id,title,question,review,mainId:root.id,nodes:[root],proposals:[],createdAt,updatedAt:createdAt})
+        db.projects.unshift({id,title,question,review,mainId:null,nodes:[],proposals:[],createdAt,updatedAt:createdAt})
         if(p) p.updatedAt=project().updatedAt
-        return ()=>{chooseProject(id);document.body.classList.add('show-panel')}
+        return ()=>chooseProject(id)
       }
     },edit?'设置已保存':'项目已创建')
   })
 }
 
+function createRoot() {
+  if(!project() || project().nodes.length) return
+  dialog('新建节点',forms.newNode({goal:project().question}),'创建节点',({title,goal})=>{
+    if(!title) throw Error('请填写节点名称')
+    return save(p=>{
+      const createdAt=now()
+      const root={id:'N000',kind:'探索',title,goal,_edit:{author:'我'},parent:null,method:'',summary:'',conclusion:'',next:'',comments:[],reason:'',
+        status:'进行中',repeat:'允许并行',createdAt,updatedAt:createdAt,events:[],runs:[],materials:[]}
+      p.nodes.push(root)
+      p.mainId=root.id
+      return ()=>{
+        nid=root.id
+        tab='summary'
+        reading=true
+      }
+    },'已创建节点')
+  })
+}
+async function importEntries(raw,offset=0) {
+  const editor=$('#editor')
+  const entries=await readConversations(raw,offset)
+  if(!editor?.isConnected) throw Error('已取消导入')
+  return entries
+}
+function archiveConversation() {
+  dialog('归档对话',forms.conversationFields(),'归档对话',async (_,raw)=>{
+    const entries=await importEntries(raw,node().conversations?.length||0)
+    if(!entries.length) throw Error('请粘贴对话或选择文件')
+    await changeNode(n=>{
+      n.conversations??=[]
+      n.conversations.push(...entries)
+    },`已归档 ${entries.length} 场对话`)
+  },{size:'writing-note'})
+  $('#editor textarea').focus()
+}
 function event(type,text,author='我') {
   return {id:uid(),time:now(),type,text,author}
 }
@@ -168,8 +276,7 @@ function editNode() {
   dialog('编辑节点',forms.editFields(node()),'保存更改',data=>{
     if(!data.title) throw Error('请填写节点名称')
     return save((p,n)=>{
-      updateStatus(n,data.status)
-      if(data.conclusion&&n.conclusion!==data.conclusion) n.events.push(event('结论',data.conclusion))
+      if(data.status) updateStatus(n,data.status)
       Object.assign(n,data,{updatedAt:now()})
     })
   })
@@ -180,6 +287,140 @@ function changeNode(change,message) {
     change(n,p)
   },message)
 }
+function versionFields() {
+  return '<div class="pair">'+forms.field('author','署名','我','','required maxlength="120"')+
+    forms.field('reason','修改说明（可选）','','','maxlength="240"')+'</div>'
+}
+function editInfo({author,reason}) {
+  if(!author) throw Error('请填写署名')
+  return {author,reason}
+}
+function editField(key) {
+  const label=fields[key], old=valueOfField(node(),key)
+  dialog('编辑'+label,forms.area(key,label,old,'',key==='method'?12:6)+versionFields(),'保存',data=>
+    changeNode(n=>{
+      n._edit=editInfo(data)
+      setField(n,key,data[key])
+    }),{size:'writing-note'})
+  $('#editor textarea').focus()
+}
+function updateResearch() {
+  const n=node()
+  const original={summary:summaryOf(n)}
+  for(const key in fields) original[key]=valueOfField(n,key)||''
+  const editors=Object.entries(original).map(([key,text])=>
+    forms.area(key,fields[key]||'摘要',text,'',key==='method'?6:key==='summary'?3:2)).join('')
+  const review=original.summary.trim()?forms.tick('reviewed','已核对，沿用原摘要'):''
+  dialog('更新研究',versionFields()+editors+review,'保存新版本',(data,raw)=>{
+    const changed=Object.keys(original).filter(key=>raw.get(key)!==original[key].replace(/\r\n?/g,'\n'))
+    if(!changed.length && !(data.reviewed&&n.summaryStale)) throw Error('正文没有变化')
+    return changeNode(item=>{
+      item._edit={...editInfo(data),summaryReviewed:!!data.reviewed}
+      for(const key of changed) setField(item,key,raw.get(key))
+    },'研究已更新')
+  },{size:'writing-note'})
+  if(review) {
+    const {summary,reviewed}=$('#editor').elements
+    summary.oninput=()=>{
+      reviewed.disabled=summary.value!==summary.defaultValue
+      if(reviewed.disabled) reviewed.checked=false
+    }
+  }
+}
+function showNodeVersion(number) {
+  const n=node(), latest=nodeHistory(n).length
+  const preview=versionPreview(n,number)
+  dialog('版本 V'+number+(number===latest?' · 当前':''),preview,number<latest?'恢复此版本':'',()=>{
+    dialog('恢复到 V'+number+'？',
+      '<p class="confirm-message">标题、正文、章节和引用会恢复到这一版，并保存为 V'+(latest+1)+'。运行、材料、评论、复验、对话和子节点都会保留。</p>'+
+      versionFields(),'确认恢复',data=>save((p,item)=>{
+        item._edit={...editInfo(data),restore:number}
+        item.updatedAt=now()
+        return ()=>{tab='summary'}
+      },'已恢复为新版本，请核对摘要'))
+  },{size:'writing-note'})
+}
+function citationPicker(item) {
+  const all=sources(node())
+  if(!all.length) return ''
+  return `<details class="citation-picker"><summary>关联原始记录 · ${item.refs?.length||0}</summary><div>
+    ${all.map((ref,index)=>`<label class="tick"><input type="checkbox" name="cite" value="${index}" ${item.refs?.some(r=>sameSource(r,ref))?'checked':''}>
+      ${icon(ref.icon,15)}<span>${e(excerpt(ref.label,78))}</span></label>`).join('')}</div></details>`
+}
+function picked(form) {
+  const all=sources(node())
+  return form.getAll('cite').map(i=>({kind:all[i].kind,id:all[i].id}))
+}
+function editSummary(review) {
+  const n=node()
+  const current=summaryOf(n)
+  const text=review?n.discussion.draft:current
+  const before=review && current?`<details><summary>对照当前摘要</summary><p class="book-text">${e(current)}</p></details>`:''
+  const cited={refs:[...(n.refs||[])]}
+  if(review && n.discussion.draftSource) {
+    const ref={kind:'message',id:n.discussion.draftSource}
+    if(!cited.refs.some(r=>sameSource(r,ref))) cited.refs.push(ref)
+  }
+  function clearDraft(item) {
+    delete item.discussion.draft
+    delete item.discussion.draftSource
+  }
+  const remove=review?()=>changeNode(clearDraft,'已放弃草稿，原对话仍保留'):null
+  dialog(review?'审阅摘要草稿':'编辑摘要',before+forms.area('summary','摘要',text,'',6)+
+    citationPicker(cited)+versionFields(),review?'采用摘要':n.summaryStale?'确认摘要':'保存摘要', (data,form)=>{
+    if(review&&!data.summary) throw Error('请输入摘要，或放弃草稿')
+    const refs=picked(form)
+    return changeNode(item=>{
+      item._edit={...editInfo(data),summaryReviewed:true}
+      setField(item,'summary',data.summary)
+      item.refs=refs
+      if(review) clearDraft(item)
+    },'摘要已保存')
+  },{remove,size:'writing-note'})
+  if(remove) $('#editor [data-action=remove-record]').textContent='放弃草稿'
+  $('#editor textarea').focus()
+}
+function editSection(id) {
+  const s=node().sections?.find(item=>item.id===id)||{}
+  const remove=id?()=>confirmAction('移除章节','移除「'+s.title+'」后，引用的原始记录仍会保留。','移除章节',()=>
+    save((p,n)=>{
+      n.sections=n.sections.filter(row=>row.id!==id)
+      n.updatedAt=now()
+      return ()=>{tab='summary'}
+    },'章节已移除')):null
+  dialog(id?'编辑章节':'新建章节',forms.field('title','标题',s.title,'给这部分内容起个名字','autofocus required maxlength="140"')+
+    forms.area('text','正文',s.text,'自由整理研究内容…',9)+citationPicker(s),'保存章节',(data,form)=>{
+    if(!data.title) throw Error('请填写标题')
+    const refs=picked(form)
+    return save((p,n)=>{
+      n.sections??=[]
+      const chapter=n.sections.find(row=>row.id===id)||{id:uid(),createdAt:now()}
+      Object.assign(chapter,{title:data.title,text:data.text,refs,updatedAt:now()})
+      if(!id) n.sections.push(chapter)
+      n.updatedAt=now()
+      return ()=>{tab='chapter/'+chapter.id}
+    },'章节已保存')
+  },{remove,size:'writing-note'})
+}
+function showSource(kind,id) {
+  const row=sources(node()).find(s=>s.kind===kind && s.id===id)?.row
+  if(!row) throw Error('未找到关联记录')
+  const fields={event:[['类型','type'],['记录人','author'],['内容','text']],
+    conversation:[['标题','title'],['参与者或来源','author'],['简述','summary'],['文件','filename'],['原文','text']],
+    comment:[['署名','author'],['评论','text'],['关联复验','runId']],
+    run:[['运行','name'],['署名','author'],['复验对象','verifies'],['产出','output'],['状态','status'],['结果','metric'],['参数','params'],['代码版本','code'],['数据','data'],['环境','env'],['备注','note']],
+    material:[['材料','title'],['类型','type'],['文件','filename'],['路径','url'],['说明','note']],
+    paper:[['文献','title'],['出处','source'],['原文位置','locator'],['发现','finding'],['备注','notes']],
+    message:[['发言人','author'],['原文','text'],['完整任务','prompt']]}[kind]
+  const content=fields.filter(([,key])=>row[key]).map(([label,key])=>
+    `<div><small>${label}</small><p class="book-text">${e(row[key])}</p></div>`).join('')
+  dialog(kind==='conversation'?'对话原文':'原始记录'+(kind==='run'?' · '+id:''),content+(kind==='material'?fileAccess(row):'')+
+    (row.time?`<small>${e(day(row.time))} ${e(clock(row.time))}</small>`:''))
+}
+function reuseRun() {
+  dialog('复用运行配置',forms.dropdown('run','从已有运行载入参数、代码版本、数据和环境',node().runs.map(r=>[r.id,r.id+' · '+r.name]),node().runs.at(-1).id),
+    '打开新运行',data=>recordEditor('run',null,runTemplate(node().runs.find(row=>row.id===data.run))))
+}
 function workId(row) {return row.role==='human'?'human':'agent:'+row.author.toLowerCase()}
 function approved(q) {
   const human=q.reviews.some(r=>r.role==='human')
@@ -187,26 +428,30 @@ function approved(q) {
     (!q.review.human||human) && q.reviews.filter(r=>r.role==='agent').length>=q.review.agents
 }
 function applyProposal(p,q) {
+  if(!canBranch(p.nodes.find(n=>n.id===q.parent))) throw Error('请选择已有节点')
   p.proposals=p.proposals.filter(r=>r.id!==q.id)
   if(!approved(q)) {
     p.proposals.push(q)
     return
   }
-  const {parent,title,kind,goal,reason,status}=q
+  const {conversations=[],...proposal}=q
+  const {parent,title,kind,goal,reason,status}=proposal
   const id=sequence([...p.nodes,{id:'N'+(p.nodeCounter||0)}],'N',3)
   p.nodeCounter=Number(id.slice(1))
   const text=`从 ${parent} 分叉。${reason || goal || title}`
-  p.nodes.push({id,parent,title,kind,goal,reason,status,method:'',conclusion:'',next:'',repeat:'禁止重复',createdAt:now(),updatedAt:now(),
-    approvals:q.reviews,proposal:q,events:[event('分叉',text)],runs:[],materials:[]})
+  p.nodes.push({id,parent,title,kind,goal,reason,status,method:'',summary:'',conclusion:'',next:'',comments:[],repeat:'允许复现',createdAt:now(),updatedAt:now(),
+    _edit:{author:'我'},conversations,approvals:q.reviews,proposal,events:[event('分叉',text)],runs:[],materials:[]})
   if(q.main) p.mainId=id
   return ()=>{
     nid=id
-    tab='timeline'
+    tab='summary'
+    reading=true
     onlyMain=onlyMain&&q.main
     document.body.classList.add('show-panel')
   }
 }
 function branch(parent) {
+  if(!canBranch(project().nodes.find(n=>n.id===parent))) throw Error('请选择已有节点')
   const review=project().review
   dialog('新建节点',forms.newBranch(project(),parent),'提交评审',data=>{
     if(!data.title) throw Error('请填写节点名称')
@@ -245,17 +490,19 @@ function reviewProposal(id) {
   toggle()
 }
 
-function recordEditor(kind,id) {
+function recordEditor(kind,id,initial) {
   const [key,label,make]={
     event:['events','记录',forms.eventFields],run:['runs','运行',forms.runFields],material:['materials','材料',forms.materialFields]
   }[kind]
   const row=node()[key].find(r=>r.id===id)
-  const remove=row?()=>confirmAction('删除'+label,'确认从此节点移除这条'+label+'吗？历史版本中的记录会保留。','确认删除',
+  if(kind==='run'&&row&&isFrozen(node(),row)) return showSource(kind,id)
+  const remove=row?()=>referencedBy(node(),{kind,id}).length?
+    toast('这条记录已被引用，请先在摘要或章节中解除关联',true):confirmAction('删除'+label,'确认从此节点移除这条'+label+'吗？历史版本中的记录会保留。','确认删除',
     ()=>changeNode(n=>{
       if(kind==='run') n.runCounter=Math.max(n.runCounter||0,Number(id.slice(1)))
       n[key]=n[key].filter(r=>r.id!==id)
     },'记录已移除')):null
-  dialog((row?'编辑':kind==='run'?'登记':'添加')+label,make(row||{}),'保存'+label,async (data,form)=>{
+  dialog((row?'编辑':kind==='run'?'登记':'添加')+label,make(row||initial||{}),'保存'+label,async (data,form)=>{
     const file=form.get('attachment')
     if(kind==='material') {
       if(!data.title) throw Error('请填写材料名称')
@@ -275,11 +522,7 @@ function recordEditor(kind,id) {
         if(kind==='run'&&row.status!==data.status) n.events.push(event('记录',`${row.id} · ${data.name} 更新为${data.status}${data.metric?'，'+data.metric:''}`))
         Object.assign(n[key].find(r=>r.id===id),data)
       } else {
-        let newId=uid()
-        if(kind==='run') {
-          newId=sequence([...n.runs,{id:'R'+(n.runCounter||0)}],'R',2)
-          n.runCounter=Number(newId.slice(1))
-        }
+        const newId=kind==='run'?newRunId(n):uid()
         n[key].push({id:newId,...data})
         if(kind==='run'&&n.status==='待开始') updateStatus(n,'进行中')
       }
@@ -300,13 +543,19 @@ function search() {
     const matches=[]
     const has=(...values)=>values.some(a=>typeof a==='string'&&a.toLowerCase().includes(q))
     for(const p of state.projects) for(const n of p.nodes){
-      const found=has(n.id,n.title,n.goal,n.kind,n.method,n.conclusion,n.next,n.status,p.title) ? 'summary':
+      const comment=n.comments?.find(c=>has(c.author,c.text))
+      const conversation=n.conversations?.find(c=>has(c.title,c.author,c.text,c.summary,c.filename))
+      const found=has(n.id,n.title,n.goal,n.kind,n.method,n.summary,n.conclusion,n.next,n.reason,n.status,p.title) ? 'summary':
+        comment?'comments':
+        (n.sections||[]).some(s=>has(s.title,s.text))?'chapter/'+n.sections.find(s=>has(s.title,s.text)).id:
+        conversation||messages(n).some(m=>has(m.author,m.text,m.summary))?'messages':
+        (n.initiation?.papers||[]).some(it=>has(...Object.values(it)))?'legacy':
         n.events.some(it=>has(it.text,it.author))?'timeline':
         n.runs.some(it=>has(...Object.values(it)))?'runs':
         n.materials.some(it=>has(...Object.values(it)))?'materials':''
-      if(found) matches.push(`<button type="button" class="choice" data-action="match" data-project="${e(p.id)}" data-tab="${q?found:'timeline'}" ${attrs(n.id)}>
+      if(found) matches.push(`<button type="button" class="choice" data-action="match" data-project="${e(p.id)}" data-tab="${e(found)}" data-comment="${e(comment?.id)}" data-conversation="${e(conversation?.id)}" ${attrs(n.id)}>
         ${symbol(kinds[n.kind])}<span><b>${e(n.title)}</b>
-        <small>${e(p.title)} · ${e(n.id)} · ${{summary:'摘要',timeline:'记录',runs:'运行',materials:'材料'}[found]}</small></span>${badge(n.status)}</button>`)
+        <small>${e(p.title)} · ${e(n.id)} · ${{summary:'节点',comments:'评论',timeline:'记录',runs:'运行',materials:'材料',messages:'对话',legacy:'立项存档'}[found]||'章节'}</small></span>${badge(n.status)}</button>`)
     }
     $('.matches').innerHTML=matches.join('')||empty('Search','没有匹配的节点')
   }
@@ -322,17 +571,21 @@ async function versions() {
 async function snapshot(id) {
   const old=await request('/api/history/'+encodeURIComponent(id))
   if(!old.projects.length) return dialog('V'+id,empty('Folder','此版本中没有项目'))
-  const preview=old.projects.map(p=>`<div class="preview"><strong>${e(p.title)}</strong> · ${p.nodes.length} 个节点
+  const preview=old.projects.map(p=>`<div class="preview"><strong>${e(projectLabel(p,old.projects))}</strong> · ${p.nodes.length} 个节点
     <p>${e(p.question)}</p>
-    ${p.nodes.map(n=>`<div>${e(n.id)} · ${e(n.title)} · ${e(n.status)}<small>${e(n.conclusion)}</small></div>`).join('')}</div>`).join('')
-  dialog('版本 V'+id,forms.dropdown('source','要恢复的项目',old.projects.map(p=>[p.id,p.title]),pid)+
+    ${p.nodes.map(n=>`<div>${e(n.id)} · ${e(n.title)} · ${e(n.status)}<small>${e(summaryOf(n))}</small></div>`).join('')}</div>`).join('')
+  dialog('版本 V'+id,forms.dropdown('source','要恢复的项目',old.projects.map(p=>[p.id,projectLabel(p,old.projects)]),pid)+
     `<p class="tip">生成独立副本，不会覆盖现有记录。运行状态来自旧版，仅供核对。</p>${preview}`,'恢复为副本',data=>
     save((p,n,db)=>{
       const copy=old.projects.find(q=>q.id===data.source)
       copy.id=uid()
       copy.title=copy.title+' · V'+id+' 副本'
       copy.updatedAt=now()
-      copy.nodes.find(r=>!r.parent).events.push(event('记录','从版本 V'+id+' 恢复副本。请核对旧实验状态和后续发现。'))
+      for(const node of copy.nodes) {
+        if(node.initiation) delete node.initiation.pending
+        if(node.discussion) delete node.discussion.pending
+      }
+      copy.nodes.find(r=>!r.parent)?.events.push(event('记录','从版本 V'+id+' 恢复副本。请核对旧实验状态和后续发现。'))
       db.projects.unshift(copy)
       return ()=>chooseProject(copy.id)
     },'已恢复为副本'))
@@ -345,16 +598,24 @@ function openProjects(el) {
 }
 function projectMenu(el) {
   const p=project()
-  menu(el,`${item('settings','Settings','项目设置')+item('proposals','ListChecks','分支评审 · '+p.proposals.length)+item('history','History','版本历史')}
+  menu(el,`${item('settings','Settings','项目设置')+item('proposals','ListChecks','分支评审 · '+p.proposals.length)+item('history','History','工作区历史')}
     <a href="/api/export?id=${encodeURIComponent(pid)}" download="${e(p.title)}.md">${icon('Download',16)}导出 Markdown</a>
-    <hr>${item('delete-project','Trash2',p.sample?'移除示例项目':'删除项目',null,false,'danger')}`)
+    <hr>${item('delete-project','Trash2',p.sample?'移除示例项目':'删除项目',p.id,false,'danger')}`)
 }
-function deleteProject() {
-  confirmAction('移除项目',`确认移除「${project().title}」及其 ${project().nodes.length} 个节点？近期历史中仍保留副本。`,
-    '确认移除',()=>save((p,n,db)=>{
-      db.projects=db.projects.filter(q=>q.id!==pid)
-      return ()=>chooseProject(db.projects[0]?.id)
-    },'已从工作区移除'))
+function deleteProject(id) {
+  const target=state.projects.find(p=>p.id===id)
+  if(!target) throw Error('找不到这个项目，请刷新后重试')
+  const label=target.sample?'移除示例项目':'删除项目'
+  const scope=target.nodes.length?`及其 ${target.nodes.length} 个节点`:'（空项目）'
+  const revision=state.revision
+  dialog(label,`<p class="confirm-message">确定从工作区删除「${e(projectLabel(target,state.projects))}」${scope}？</p>
+    <p class="tip">可在「工作区历史」的 V${revision} 中恢复为副本。仅保留最近 30 份快照。外部文件和附件将保留。</p>`,
+    target.sample?'确认移除':'确认删除',()=>save((p,n,db)=>{
+      if(db.revision!==revision) throw Error('工作区已更新，请重新核对后删除')
+      db.projects=db.projects.filter(q=>q.id!==id)
+      if(pid===id) return ()=>chooseProject(undefined)
+    },`已删除「${excerpt(target.title,32)}」`,{touchProject:false}),{size:'narrow delete-project'})
+  $('#editor .modal-foot [data-action=close]').focus()
 }
 function removeLeaf() {
   const source=node()
@@ -369,7 +630,7 @@ function removeLeaf() {
     const parent=p.nodes.find(n=>n.id===source.parent)
     parent.events.push(event('记录',`移除了末端节点 ${source.id} · ${source.title}`))
     parent.updatedAt=now()
-    return ()=>{nid=source.parent;tab='timeline'}
+    return ()=>{nid=source.parent;tab='summary'}
   },'已移除节点'))
 }
 function quit() {
@@ -379,8 +640,9 @@ function quit() {
     closeModal()
     document.body.className='blank'
     $('#topbar').innerHTML='<div class="brand"><img src="./mark.svg" width="33" alt="">NodeFlow</div>'
-    $('#tools').innerHTML=$('#navigator').innerHTML=$('#inspector').innerHTML=''
-    $('#canvas').className='welcome'
+    clearTree()
+    $('#inspector').innerHTML=''
+    $('#library').innerHTML=''
     $('#canvas').innerHTML=empty('HardDrive','本地服务已停止','双击“启动 NodeFlow.cmd”重新打开。')
   })
 }
@@ -399,13 +661,94 @@ function setKind(id) {
   $('#composer textarea').focus()
 }
 
+const commentKey=()=>draftKey()+'.comment'
+function commentDraft() {
+  return JSON.parse(sessionStorage.getItem(commentKey())||'null')||{author:'我',text:''}
+}
+function showFeedback() {
+  document.body.classList.toggle('feedback-open',matchMedia('(max-width:1040px)').matches)
+}
+function editComment(change) {
+  sessionStorage.setItem(commentKey(),JSON.stringify({...commentDraft(),...change}))
+  render()
+  showFeedback()
+  $('#commentForm textarea').focus()
+}
+function jumpComment(id) {
+  showFeedback()
+  const el=Array.from(document.querySelectorAll('.comment')).find(item=>item.dataset.id===id)
+  el?.focus({preventScroll:true})
+  el?.scrollIntoView({block:'nearest'})
+}
+async function publishComment(data,verification) {
+  const key=commentKey()
+  let posted
+  const send=()=>save((p,n)=>{
+    posted=appendComment(n,data,verification)
+    if(!verification) return ()=>sessionStorage.removeItem(key)
+  },verification?'已追加复验与评论':'已发表评论')
+  try { await send() }
+  catch(error) {
+    // An independent comment can be appended to newer data. A run needs
+    // the same original configuration the researcher actually reviewed.
+    if(error.status!==409) throw error
+    const next=await request('/api/state')
+    const updated=next.projects.find(p=>p.id===pid)?.nodes.find(n=>n.id===nid)
+    if(!updated || key!==commentKey()) throw error
+    const original=n=>n.runs.find(r=>r.id===verification?.verifies)
+    if(verification && JSON.stringify(original(node()))!==JSON.stringify(original(updated)))
+      throw Error('原运行已变化，请同步后核对复验配置')
+    state=next
+    await send()
+  }
+  if(posted&&key===commentKey()) jumpComment(posted.id)
+}
+function verify(id) {
+  dialog('登记复验',verificationFields(node(),id),'追加复验与评论',({author,text,...run})=>
+    publishComment({author,text},run))
+  const controls=$('#editor').elements
+  controls.verifies.onchange=()=>{
+    const source=node().runs.find(r=>r.id===controls.verifies.value)
+    for(const key of ['params','code','data','env']) controls[key].value=source?.[key]||''
+  }
+}
+
 const actions={
+  home:()=>{chooseProject(undefined);render()},
+  'show-library':()=>document.body.classList.toggle('library-open'),
+  'hide-library':()=>document.body.classList.remove('library-open'),
+  'show-feedback':showFeedback,
+  'hide-feedback':()=>document.body.classList.remove('feedback-open'),
+  reply:(_,id)=>editComment({replyTo:id}),
+  'jump-comment':(_,id)=>jumpComment(id),
+  verify:(_,id)=>verify(id),
+  'create-root':createRoot,
+  'open-book':()=>select(nid),
+  'return-tree':()=>{reading=false;tab='summary';document.body.classList.remove('show-panel','feedback-open','library-open');render();focus(nid)},
+  'archive-conversation':archiveConversation,
+  'update-research':updateResearch,'node-version':(_,id)=>showNodeVersion(Number(id)),
+  field:(_,key)=>editField(key),section:(_,id)=>editSection(id),
+  'summary-edit':()=>editSummary(false),'review-draft':()=>editSummary(true),
+  'node-path':()=>select(nid,'files'),
+  'copy-agent':()=>handoff('copy'),
+  'agent-options':el=>menu(el,item('preview-agent','Eye','预览交接内容')+item('copy-readme','Link2','仅复制 README.md 路径')),
+  'preview-agent':()=>handoff('preview'),
+  'copy-readme':()=>handoff('path'),
+  'refresh-files':()=>loadFiles(node(),true),
+  'copy-location':async el=>{
+    await copyLocation(el)
+    toast('已复制路径')
+  },
+  'reuse-run':reuseRun,
+  up:(_,id)=>changeNode(n=>moveChapter(n,id,-1),'已上移'),
+  down:(_,id)=>changeNode(n=>moveChapter(n,id,1),'已下移'),
+  source:(el,id)=>showSource(el.dataset.kind,id),
   quit,'remove-node':removeLeaf,
   sync:()=>sync(true),
   projects:openProjects,actions:projectMenu,search,history:versions,
   version:(_,id)=>snapshot(id),
   choose:(_,id)=>{chooseProject(id);render()},
-  'new-project':()=>projectEditor(false),settings:()=>projectEditor(true),'delete-project':deleteProject,
+  'new-project':()=>projectEditor(false),settings:()=>projectEditor(true),'delete-project':(_,id)=>deleteProject(id),
   example:()=>save((p,n,db)=>{
     db.projects.push(exampleProject())
     return ()=>chooseProject('example')
@@ -415,7 +758,11 @@ const actions={
   match:(el,id)=>{
     closeModal()
     if(el.dataset.project!==pid) chooseProject(el.dataset.project)
-    select(id,el.dataset.tab,true)
+    const match=el.dataset.tab
+    select(id,match==='comments'?'summary':match)
+    if(match==='comments') jumpComment(el.dataset.comment)
+    if(match==='messages' && el.dataset.conversation)
+      Array.from(document.querySelectorAll('.conversation-row')).find(row=>row.dataset.id===el.dataset.conversation)?.focus()
   },
   tree:()=>{view='tree';render()},list:()=>{view='list';render()},
   'main-only':()=>{
@@ -428,7 +775,7 @@ const actions={
   review:(_,id)=>reviewProposal(id),
   status:el=>menu(el,statuses.map(s=>item('set-status','CircleDot',s,s,node().status===s)).join('')),
   'set-status':(_,id)=>changeNode(n=>updateStatus(n,id)),
-  'node-actions':el=>menu(el,item('branch','GitBranch','新建子节点')+item('main','Flag',project().mainId===nid?'当前主线终点':'设为主线终点')+
+  'node-actions':el=>menu(el,(canBranch(node())?item('branch','GitBranch','新建子节点'):'')+item('main','Flag',project().mainId===nid?'当前主线终点':'设为主线终点')+
     item('run','Play','登记运行')+item('material','Paperclip','添加材料')+item('proposals','ListChecks','分支评审')+
     (node().parent&&!project().nodes.some(n=>n.parent===nid)?'<hr>'+item('remove-node','Trash2','移除末端节点',null,false,'danger'):'')),
   main:()=>project().mainId!==nid&&changeNode((n,p)=>{
@@ -461,6 +808,9 @@ document.addEventListener('click',async event=>{
   } catch(error) { report(error) }
 })
 document.addEventListener('input',event=>{
+  if(event.target.matches('#commentForm textarea,#commentForm input')) {
+    sessionStorage.setItem(commentKey(),JSON.stringify({...commentDraft(),[event.target.name]:event.target.value}))
+  }
   if(event.target.matches('#composer textarea')){
     const text=event.target.value
     localStorage.setItem(draftKey(),JSON.stringify({...draft(),text}))
@@ -472,7 +822,9 @@ document.addEventListener('submit',async event=>{
   if(writing) return
   const form=event.target
   const submit=form.querySelector('button:not([type])')
+  if(submit?.disabled) return
   try {
+    if(form.id==='commentForm') return await publishComment({...commentDraft(),...Object.fromEntries(new FormData(form))})
     if(form.id==='composer') return await recordInline()
     if(!submitEditor) return
     const raw=new FormData(form)
@@ -484,7 +836,10 @@ document.addEventListener('submit',async event=>{
 })
 modal.addEventListener('cancel',event=>{event.preventDefault();if(!writing)closeModal()})
 document.addEventListener('keydown',event=>{
-  if(event.key==='Escape'&&pop.className) closeMenu()
+  if(event.key==='Escape'&&!modal.open) {
+    if(pop.className) closeMenu()
+    else document.body.classList.remove('library-open','feedback-open')
+  }
   if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'&&state&&project()&&!modal.open) {
     event.preventDefault()
     closeMenu()
@@ -501,25 +856,30 @@ document.addEventListener('keydown',event=>{
 })
 window.addEventListener('resize',closeMenu)
 // Bring in notes from other windows and the CLI, without interrupting a form.
-async function sync(manual=false) {
-  if(!state || writing || modal.open) return
-  const next=await request('/api/state')
-  if(writing || modal.open) return
+function busyReading() {
+  return document.hidden || !pid || pop.className || !window.getSelection()?.isCollapsed ||
+    document.activeElement.matches('textarea,input') || !!$('#details details[open]')
+}
+async function sync(manual=false,idle=false) {
+  if(!state || writing || modal.open || (idle&&busyReading())) return
+  const next=await request('/api/state'+(idle?'?since='+state.revision:''))
+  if(!state || writing || modal.open || (idle&&busyReading())) return
   if(next.revision<=state.revision) {
     if(manual) toast('已是本地最新版本')
     return
   }
-  const input=$('#composer textarea')
-  const editing=input&&document.activeElement===input
+  const input=document.activeElement
+  const editing=input.matches('#composer textarea,#commentForm textarea,#commentForm input')
+  const selector=editing?'#'+input.form.id+' [name="'+input.name+'"]':''
   const cursor=editing&&input.selectionStart
   const previousKey=draftKey()
   state=next
-  if(!project()) chooseProject(state.projects[0]?.id)
+  if(!project()) chooseProject(undefined)
   if(!node()) nid=project()?.mainId
   if(onlyMain && project() && !mainPath(project()).has(nid)) onlyMain=false
   closeMenu()
   render()
-  const current=$('#composer textarea')
+  const current=editing&&$(selector)
   if(editing && current && previousKey===draftKey()) {
     current.focus()
     current.setSelectionRange(cursor,cursor)
@@ -527,19 +887,20 @@ async function sync(manual=false) {
   toast('已同步本地更新')
 }
 window.addEventListener('focus',()=>sync().catch(report))
+// Only check local saves. A hidden tab or an active editor can wait.
+async function watchWorkspace() {
+  try { await sync(false,true) }
+  catch { /* Explicit refresh and focus surface connection errors. */ }
+  if(state) setTimeout(watchWorkspace,5000)
+}
 async function start() {
   state=await request('/api/state')
-  if(!state.revision&&!state.projects.length) {
-    try {
-      state=await request('/api/state',{method:'PUT',body:JSON.stringify({revision:0,projects:[exampleProject()]})})
-    } catch(error) {
-      state=await request('/api/state')
-      if(!state.revision) throw error
-    }
-  }
-  const last=JSON.parse(localStorage.getItem('nodeflow.last') || '{}')
-  chooseProject(state.projects.find(p=>p.id===last.pid)?.id||state.projects[0]?.id,last.nid)
+  const url=new URLSearchParams(location.hash.slice(1))
+  const id=url.get('project'), selected=url.get('node')
+  chooseProject(state.projects.find(p=>p.id===id)?.id,selected)
+  reading=!!node() && selected===nid
   render()
+  setTimeout(watchWorkspace,5000)
 }
 start().catch(err=>{
   $('#canvas').innerHTML=empty('CircleAlert','无法打开工作区',err.message)+button('reload','RefreshCw','重新加载')

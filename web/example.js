@@ -65,9 +65,27 @@ export function exampleProject() {
         id: 'N003', parent: 'N001', title: '校历特征实验', kind: '实验', status: '进行中',
         goal: '加入校历信息后，次日用电量预测误差能否降低 5%？',
         method: '依次加入假期、教学周和调休标记，与相同验证集上的负荷基线对比。',
-        conclusion: '2024 年验证集 MAE 从 100 降至 94 kWh，改善 6%。跨年度效果待验证。',
+        summary: '2024 年验证集 MAE 从 100 降至 94 kWh，改善 6%。跨年度效果待验证。',
+        conclusion: '校历特征在验证集上达到目标。但调休信息可能晚于预测时间公布，实际增益仍需复核。',
+        conversations: [
+          {id:'f1981c6c-61fc-4942-8ba1-43f7a1ae46c8',time:at('08T09:10'),title:'确定对照条件',author:'我与 Agent',
+            summary:'沿用负荷基线，逐项加入校历信息。',text:'我：怎样判断是校历带来的改善？\nAgent：沿用基线数据划分、模型和随机种子，逐步加入假期、教学周、调休特征。'},
+          {id:'3b976c26-dad4-4b6a-8a57-c6d7ac5f270e',time:at('09T16:40'),title:'复核调休通知日期',author:'我与 Agent',
+            summary:'核查预测时已经公布的信息。',text:'我：预测次日用电时能看到所有调休信息吗？\nAgent：有的通知在当天才发布。\n我：那就按通知时间截断后再测一次。'}
+        ],
+        comments: [
+          {id:'C01',author:'Agent',time:at('09T13:45'),text:'R03 用到了调休日期。预测当天才公布的通知也算进来了吗？这可能高估了效果。'},
+          {id:'C02',author:'我',time:at('09T16:40'),replyTo:'C01',text:'有两条需要核对。R04 已按通知时间截断，等它跑完再比较。'}
+        ],
+        refs: [{kind:'run',id:'R03'},{kind:'event',id:'E05'}],
+        sections: [
+          {id:'S01',title:'校历特征的增益',text:'在同一验证集上，加入寒暑假标记后 MAE 降至 97 kWh，加入教学周后为 96 kWh，补上调休日后为 94 kWh。',
+            refs:[{kind:'run',id:'R01'},{kind:'run',id:'R02'},{kind:'run',id:'R03'}]},
+          {id:'S02',title:'预测时能知道哪些信息',text:'部分调休通知在预测日才发布。需要核对发布时间，重新测量仅使用提前一天可见信息的误差。',
+            refs:[{kind:'event',id:'E05'},{kind:'material',id:'M03'}]}
+        ],
         next: '核对调休通知的发布日期，锁定特征后用 2025 年数据独立验证。',
-        reason: '周末标记无法区分寒暑假与正常教学周。', repeat: '禁止重复',
+        reason: '周末标记无法区分寒暑假与正常教学周。', repeat: '允许复现',
         createdAt: at('08T09:10'), updatedAt: at('09T16:40'),
         events: [
           entry('E01', '08T09:10', '想法', '先把假期和教学周拆开，看看误差主要来自哪些日期。'),

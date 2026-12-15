@@ -13,6 +13,7 @@ export const tool = (action, glyph, label, attrs='') =>
 export const attrs = id => `data-id="${escape(id)}"`
 export const statuses = ['待开始','进行中','已完成','已暂停','已终止']
 export const kinds = {
+  探索: ['NotebookPen','green'],
   立项: ['BookOpen','purple'], 基线: ['ChartNoAxesCombined','blue'], 实验: ['FlaskConical','green'],
   分析: ['ChartColumn','orange'], 验证: ['ClipboardCheck','purple'], 复现: ['Copy','blue'],
   调研: ['FileSearch','blue'], 总结: ['Flag','orange']
@@ -25,7 +26,7 @@ export const eventIcons = {
   ...notes, 材料:['Paperclip','slate'], 运行:['Play','green'], 失败:['CircleAlert','red'],
   立项:['BookOpen','purple'], 分叉:['GitBranch','green'], 状态:['CircleDot','slate'], 评审:['ListChecks','purple']
 }
-export const materialIcons = {代码:'CodeXml',数据:'Database',文献:'BookOpen',附件:'Paperclip',链接:'Link2'}
+export const materialIcons = {代码:'CodeXml',文档:'NotebookPen',数据:'Database',文献:'BookOpen',附件:'Paperclip',链接:'Link2'}
 export const stateColor = {'已完成':'green','进行中':'blue','运行中':'blue','待开始':'slate','失败':'red','已暂停':'orange','已终止':'slate'}
 export function badge(status) {
   return `<span class="badge ${stateColor[status] || 'slate'}"><i></i>${escape(status)}</span>`

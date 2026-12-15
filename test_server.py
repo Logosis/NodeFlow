@@ -74,10 +74,77 @@ class LocalAppTests(unittest.TestCase):
         self.assertEqual(self.call("GET", "/api/history/2")[1]["projects"][0]["title"], "2")
         self.assertEqual(self.call("GET", "/api/history/1")[0], 404)
 
+    def test_reader_checks_for_new_writes_without_reloading_full_workspace(self):
+        self.call("PUT", "/api/state", workspace())
+        with patch.object(self.http.store, "read", side_effect=AssertionError("should skip full state")):
+            self.assertEqual(self.call("GET", "/api/state?since=1")[1], {"revision": 1})
+        revised = self.call("GET", "/api/state")[1]
+        revised["projects"][0]["nodes"][1]["method"] = "补充实验"
+        self.call("PUT", "/api/state", revised)
+        self.call("GET", "/api/history/1")
+        latest = self.call("GET", "/api/state?since=1")[1]
+        self.assertEqual(latest["projects"][0]["nodes"][1]["method"], "补充实验")
+        self.assertEqual(self.call("GET", "/api/state?since=2")[1], {"revision": 2})
+
+    def test_remove_one_project_keeps_other_project_and_recoverable_snapshot(self):
+        state = workspace()
+        blank = {"id": "blank", "title": "用电预测", "mainId": None, "nodes": []}
+        state["projects"].append(blank)
+        before = self.call("PUT", "/api/state", state)[1]
+        removed = self.call("PUT", "/api/state", {"revision": before["revision"], "projects": [blank]})
+        self.assertEqual(removed[0], 200)
+        self.assertEqual(self.call("GET", "/api/state")[1]["projects"], [blank])
+        self.assertEqual(self.call("GET", "/api/history/1")[1], before)
+        self.assertEqual(self.call("GET", "/api/node-path?project=campus&node=N001")[0], 404)
+        self.assertEqual(self.call("PUT", "/api/state", {"revision": 1, "projects": []})[0], 409)
+        self.assertEqual(self.call("GET", "/api/state")[1]["projects"], [blank])
+
     def test_concurrent_writers(self):
         with ThreadPoolExecutor(max_workers=2) as pool:
             futures = [pool.submit(self.call, "PUT", "/api/state", workspace()) for _ in range(2)]
         self.assertEqual(sorted(f.result()[0] for f in futures), [200, 409])
+
+    def test_unstarted_project_export_history_and_first_node(self):
+        state = workspace()
+        blank = {"id": "blank", "title": "另一个研究", "question": "比较方法",
+                 "mainId": None, "nodes": [], "proposals": []}
+        state["projects"].insert(0, blank)
+        status, first, _ = self.call("PUT", "/api/state", state)
+        self.assertEqual(status, 200)
+        self.assertEqual(self.call("GET", "/api/state")[1]["projects"][0], blank)
+        index = (self.root / "INDEX.md").read_text(encoding="utf-8")
+        local = (self.root / "projects" / server.project_file(blank)).read_text(encoding="utf-8")
+        export = self.call("GET", "/api/export?id=blank")[1].decode()
+        for text in (index, local, export):
+            self.assertIn("暂无节点", text)
+            self.assertIn("比较方法", text)
+            self.assertNotIn("None", text)
+        self.assertIn("校历特征", index)
+        self.assertNotIn("N000", export)
+
+        first["projects"][0].update(mainId="N000", nodes=[{"id": "N000", "parent": None, "title": "复查旧结果", "kind": "复现"}])
+        self.assertEqual(self.call("PUT", "/api/state", first)[0], 200)
+        self.assertEqual(self.call("GET", "/api/history/1")[1]["projects"][0], blank)
+        self.assertIn("复查旧结果", self.call("GET", "/api/export?id=blank")[1].decode())
+
+    def test_record_only_server_has_no_dispatch_or_polling(self):
+        task = "/api/agent/" + "a" * 32
+        headers = {"Origin": f"http://127.0.0.1:{self.port}", "X-NodeFlow": "codex"}
+        self.assertFalse(hasattr(self.http, "agent"))
+        for method, path in (("GET", "/api/agent"), ("POST", "/api/agent"),
+                             ("GET", task), ("POST", task + "/cancel")):
+            body = {"prompt": "test"} if method == "POST" else None
+            self.assertEqual(self.call(method, path, body, headers)[0], 404)
+        self.assertEqual(self.call("GET", "/api/state")[1]["revision"], 0)
+
+    def test_invalid_main_or_proposal_rejected(self):
+        for changes in ({"nodes": [], "mainId": "N000"},
+                        {"nodes": [], "mainId": None, "proposals": [{"parent": "N000"}]},
+                        {"mainId": None}, {"proposals": [{"parent": "N999"}]}):
+            state = workspace()
+            state["projects"][0].update(changes)
+            self.assertEqual(self.call("PUT", "/api/state", state)[0], 400)
+        self.assertEqual(self.call("GET", "/api/state")[1]["revision"], 0)
 
     def test_second_launch_opens_running_app(self):
         args = ["server.py", "--port", str(self.port), "--data", str(self.root)]

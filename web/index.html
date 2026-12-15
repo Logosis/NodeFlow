@@ -7,13 +7,16 @@
   <title>NodeFlow · 实验记录</title>
   <link rel="icon" href="./mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./notebook.css">
   <script type="module" src="./app.js"></script>
 </head>
 <body>
   <header id="topbar"></header>
   <main id="workspace">
+    <nav id="library" aria-label="项目和探索树"></nav>
+    <button id="libraryShade" aria-label="关闭项目列表" data-action="hide-library"></button>
     <section id="stage" aria-label="研究项目">
-      <div id="canvas" tabindex="0" aria-label="科研树，可拖动空白处或使用方向键平移"></div>
+      <div id="canvas" tabindex="0" aria-label="探索树，可拖动空白处或使用方向键平移"></div>
       <div id="tools"></div>
       <div id="navigator"></div>
     </section>

@@ -1,10 +1,11 @@
 :root {
+  color-scheme: light;
   font: 14px/1.55 "Segoe UI","Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;
   color: #202827;
   --ink: #202827;
-  --mute: #798381;
-  --soft: #f3f6f5;
-  --line: #e3e8e6;
+  --mute: #697876;
+  --soft: #f3f8f6;
+  --line: #e6ecea;
   --accent: #087759;
   --accent-2: #0a8966;
   --side: clamp(385px, 30.5vw, 478px);
@@ -200,6 +201,8 @@ button.record:hover { background:#fafcfb; border-color:#afc4b8 }
 .welcome h1 { font-size:24px; color:var(--ink); margin:12px }
 .welcome p { margin:0 0 20px }
 .welcome .btn { margin:5px }
+.empty-project .symbol { margin:0 auto; width:56px; height:56px; border-radius:16px }
+.empty-project h1 { font-size:18px; margin:14px 0 16px; font-weight:600 }
 
 /* Editing, menus and comparison */
 #pop { display:none; position:fixed; z-index:8; border:1px solid var(--line); background:#fff; box-shadow:0 8px 30px #1c38241c; width:max-content; min-width:188px; max-width:min(90vw,350px); max-height:65vh; overflow:auto; padding:6px; border-radius:11px }
@@ -252,9 +255,9 @@ th,td { width:178px; padding:12px; vertical-align:top; overflow-wrap:anywhere; w
 th { background:#f5f7f6 }
 th:first-child { width:88px; position:sticky; left:0 }
 .different td { background:#eefaf4 }
-#notice { position:fixed; z-index:100; display:none; align-items:center; gap:9px; background:#203c32; border-radius:9px; box-shadow:0 4px 15px #172c2526; color:white; padding:11px 17px; bottom:22px; left:50%; transform:translateX(-50%); max-width:90vw; width:max-content; font-size:13px; pointer-events:none }
+#notice { position:fixed; z-index:100; display:none; align-items:center; gap:9px; background:#f4fcf8; border:1px solid #c4e8d8; border-radius:10px; box-shadow:0 5px 20px #172c251a; color:#165e47; padding:11px 17px; bottom:22px; left:50%; transform:translateX(-50%); max-width:90vw; width:max-content; font-size:13px; pointer-events:none }
 #notice.visible { display:flex }
-#notice.fail { background:#943c34 }
+#notice.fail { background:#fff6f4; color:#973c33; border-color:#f0c7be }
 .saving { cursor:progress }
 @media (max-width:1100px) {
   :root { --side:364px; --inset:20px }
